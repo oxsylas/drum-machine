@@ -9,9 +9,10 @@ A simple, browser-based 16-step drum machine. It creates its sounds in the brows
    python3 -m http.server 8000
    ```
    Then visit <http://localhost:8000>.
-2. Click **Start your beat** to begin playback. Your browser may ask for permission to play audio on the first interaction.
+2. Choose a starting point: **Classic**, **Four on the floor**, **Breakbeat**, **Half-time**, or **Empty**. Click **Surprise me** to generate a new beat.
 3. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off. The 16-step pattern loops continuously.
-4. Adjust the BPM slider to change the tempo (60–180 BPM).
-5. Click **Clear pattern** to turn off all steps.
+4. Click **Start your beat** to begin playback. Your browser may ask for permission to play audio on the first interaction.
+5. Adjust the BPM slider to change the tempo (60–180 BPM).
+6. Click **Clear pattern** to turn off all steps.
 
-You can also press **Space** to start or stop playback when focus is not in a button or input.
+Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

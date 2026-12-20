@@ -123,6 +123,29 @@
       }
       .utility-button:hover { border-color: #747d70; color: white; }
 
+      .pattern-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 20px;
+      }
+      .pattern-options { display: flex; align-items: center; gap: 10px; }
+      .pattern-label { color: var(--muted); font-size: 11px; }
+      .pattern-select {
+        min-height: 36px;
+        min-width: 150px;
+        padding: 0 30px 0 11px;
+        border: 1px solid #343a35;
+        border-radius: 8px;
+        background: #191c1a;
+        color: #e4e6df;
+        font-size: 11px;
+      }
+      .pattern-select:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+      .save-status { color: var(--muted); font-size: 10px; }
+      .pattern-actions { display: flex; align-items: center; gap: 12px; }
+
       .section-heading { justify-content: space-between; margin: 40px 0 15px; }
       .section-heading h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .02em; }
       .section-heading p { margin: 0; color: var(--muted); font-size: 11px; }
@@ -204,6 +227,10 @@
         .tempo-control { width: 100%; justify-content: space-between; }
         .tempo-control input { flex: 1; max-width: 190px; }
         .utility-button { flex: 1; }
+        .pattern-toolbar { align-items: flex-start; flex-direction: column; }
+        .pattern-options { width: 100%; justify-content: space-between; }
+        .pattern-select { flex: 1; }
+        .pattern-actions { width: 100%; justify-content: space-between; }
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
         .sequencer { padding: 12px; }
@@ -259,6 +286,24 @@
         </div>
       </section>
 
+      <section class="pattern-toolbar" aria-label="Pattern tools">
+        <div class="pattern-options">
+          <label class="pattern-label" for="pattern-select">Starting point</label>
+          <select class="pattern-select" id="pattern-select">
+            <option value="classic">Classic</option>
+            <option value="four-on-the-floor">Four on the floor</option>
+            <option value="breakbeat">Breakbeat</option>
+            <option value="half-time">Half-time</option>
+            <option value="empty">Empty</option>
+            <option value="custom" disabled>Custom</option>
+          </select>
+        </div>
+        <div class="pattern-actions">
+          <span class="save-status" id="save-status" aria-live="polite"></span>
+          <button class="utility-button" id="randomize" type="button">Surprise me</button>
+        </div>
+      </section>
+
       <div class="section-heading">
         <h2>Step sequencer <span style="color:var(--muted);font-weight:400">/ 16 steps</span></h2>
         <p>Tap a step to add or remove a hit</p>
@@ -287,18 +332,90 @@
           { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [] }
         ];
         const stepCount = 16;
+        const presets = {
+          classic: { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [] },
+          "four-on-the-floor": { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12] },
+          breakbeat: { kick: [0, 3, 7, 10, 14], snare: [4, 12], hat: [0, 2, 3, 6, 8, 10, 11, 14], clap: [12] },
+          "half-time": { kick: [0, 10], snare: [8], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [8] },
+          empty: { kick: [], snare: [], hat: [], clap: [] }
+        };
+        const storageKey = "pulse-drum-machine-pattern-v1";
         const stepMs = () => 60000 / Number(tempo.value) / 4;
         const tracksEl = document.querySelector("#tracks");
         const playButton = document.querySelector("#play");
         const status = document.querySelector("#status");
         const statusText = document.querySelector("#status-text");
         const tempo = document.querySelector("#tempo");
+        const patternSelect = document.querySelector("#pattern-select");
+        const saveStatus = document.querySelector("#save-status");
         let audio;
         let playing = false;
         let nextStep = 0;
         let nextTime = 0;
         let schedulerTimer;
         let visualTimers = [];
+        let persistenceAvailable = true;
+        let initialSaveStatus = "";
+
+        try {
+          const saved = localStorage.getItem(storageKey);
+          if (saved) {
+            const state = JSON.parse(saved);
+            if (!state || typeof state !== "object" || !state.patterns || typeof state.patterns !== "object") {
+              throw new Error("Invalid saved pattern");
+            }
+            tracks.forEach(track => {
+              const steps = state.patterns[track.id];
+              if (!Array.isArray(steps) || steps.some(step => !Number.isInteger(step) || step < 0 || step >= stepCount)) {
+                throw new Error("Invalid saved track");
+              }
+            });
+            tracks.forEach(track => {
+              track.pattern = [...new Set(state.patterns[track.id])];
+            });
+            if (Number.isInteger(state.tempo) && state.tempo >= 60 && state.tempo <= 180) {
+              tempo.value = String(state.tempo);
+              document.querySelector("#tempo-value").textContent = String(state.tempo);
+            }
+            initialSaveStatus = "Restored from this browser";
+          }
+        } catch {
+          persistenceAvailable = false;
+          initialSaveStatus = "Saved pattern unavailable";
+        }
+        saveStatus.textContent = initialSaveStatus;
+
+        function syncTrackPatternsFromGrid() {
+          tracks.forEach(track => {
+            track.pattern = [...document.querySelectorAll(`.step.active[data-track="${track.id}"]`)]
+              .map(button => Number(button.dataset.step));
+          });
+        }
+
+        function saveState() {
+          if (!persistenceAvailable) return;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify({
+              patterns: Object.fromEntries(tracks.map(track => [track.id, track.pattern])),
+              tempo: Number(tempo.value)
+            }));
+            saveStatus.textContent = "Saved in this browser";
+          } catch {
+            persistenceAvailable = false;
+            saveStatus.textContent = "Could not save in this browser";
+          }
+        }
+
+        function updatePresetSelection() {
+          const match = Object.entries(presets).find(([, pattern]) =>
+            tracks.every(track => {
+              const actual = track.pattern;
+              const expected = pattern[track.id];
+              return actual.length === expected.length && actual.every((step, index) => step === expected[index]);
+            })
+          );
+          patternSelect.value = match ? match[0] : "custom";
+        }
 
         const stepHead = document.querySelector("#step-head");
         for (let i = 0; i < stepCount; i++) {
@@ -337,12 +454,16 @@
             button.addEventListener("click", () => {
               const isActive = button.classList.toggle("active");
               button.setAttribute("aria-pressed", String(isActive));
+              syncTrackPatternsFromGrid();
+              updatePresetSelection();
+              saveState();
             });
             steps.append(button);
           }
           row.append(label, steps);
           tracksEl.append(row);
         });
+        updatePresetSelection();
 
         function getAudio() {
           if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -483,9 +604,47 @@
             button.classList.remove("active");
             button.setAttribute("aria-pressed", "false");
           });
+          syncTrackPatternsFromGrid();
+          updatePresetSelection();
+          saveState();
+        });
+        patternSelect.addEventListener("change", () => {
+          const pattern = presets[patternSelect.value];
+          if (!pattern) return;
+          tracks.forEach(track => {
+            track.pattern = [...pattern[track.id]];
+            document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
+              const active = track.pattern.includes(Number(button.dataset.step));
+              button.classList.toggle("active", active);
+              button.setAttribute("aria-pressed", String(active));
+            });
+          });
+          saveState();
+        });
+        document.querySelector("#randomize").addEventListener("click", () => {
+          tracks.forEach(track => {
+            track.pattern = Array.from({ length: stepCount }, (_, step) => step)
+              .filter(step => {
+                const probability = {
+                  kick: step % 4 === 0 ? 0.78 : 0.19,
+                  snare: step % 8 === 4 ? 0.78 : 0.09,
+                  hat: step % 2 === 0 ? 0.86 : 0.28,
+                  clap: step % 8 === 4 ? 0.38 : 0.06
+                }[track.id];
+                return Math.random() < probability;
+              });
+            document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
+              const active = track.pattern.includes(Number(button.dataset.step));
+              button.classList.toggle("active", active);
+              button.setAttribute("aria-pressed", String(active));
+            });
+          });
+          updatePresetSelection();
+          saveState();
         });
         tempo.addEventListener("input", () => {
           document.querySelector("#tempo-value").textContent = tempo.value;
+          saveState();
         });
         document.addEventListener("keydown", event => {
           if (event.code === "Space" && !event.repeat && !["BUTTON", "INPUT"].includes(document.activeElement.tagName)) {
