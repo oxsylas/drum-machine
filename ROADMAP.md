@@ -1,0 +1,45 @@
+# Pulse Drum Machine - Feature Roadmap
+
+## Sequencing and composition
+
+- Multi-pattern composition with pattern switching, chaining, and arrangements
+- Variable step counts, including 8, 16, and 32 steps
+- Multiple time signatures, including 3/4 and 6/8
+- Swing, groove, and per-hit humanization
+- BPM automation and tempo changes between sections
+
+## Mixing and sound
+
+- Per-track volume, mute, solo, and stereo panning
+- Effects for reverb, delay, compression, distortion, and EQ
+- A master output limiter
+- Custom audio sample uploads and per-track sample replacement
+- Keyboard and MIDI pad mapping
+
+## Editing and library
+
+- Undo and redo for pattern edits, presets, and randomization
+- Saving and organizing custom patterns
+- Favoriting frequently used patterns
+- Import and export of patterns as JSON
+- Pattern sharing through links or QR codes
+
+## Recording and export
+
+- Recording countdown
+- Exact recording ranges and loop counts
+- Pause and resume live recording
+- Post-recording trimming
+- Additional export formats and quality settings
+
+## Visualization and control
+
+- Real-time spectrum and oscilloscope displays
+- Per-track loudness and rhythm-density statistics
+- Complete keyboard shortcuts
+- Mixer, fader, and rotary controls
+
+## Mobile and sharing
+
+- Improved mobile touch layout and landscape support
+- Progressive Web App support for offline use

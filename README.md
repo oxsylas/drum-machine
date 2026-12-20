@@ -14,5 +14,7 @@ A simple, browser-based 16-step drum machine. It creates its sounds in the brows
 4. Click **Start your beat** to begin playback. Your browser may ask for permission to play audio on the first interaction.
 5. Adjust the BPM slider to change the tempo (60–180 BPM).
 6. Click **Clear pattern** to turn off all steps.
+7. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
+8. Click **Record** to capture the live mix in WebM or OGG, adjust the beat while recording, and click **Stop & download** to save it.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.
