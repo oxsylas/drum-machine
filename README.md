@@ -10,11 +10,12 @@ A simple, browser-based 16-step drum machine. It creates its sounds in the brows
    ```
    Then visit <http://localhost:8000>.
 2. Choose a starting point: **Classic**, **Four on the floor**, **Breakbeat**, **Half-time**, or **Empty**. Click **Surprise me** to generate a new beat.
-3. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off. The 16-step pattern loops continuously.
-4. Click **Start your beat** to begin playback. Your browser may ask for permission to play audio on the first interaction.
-5. Adjust the BPM slider to change the tempo (60–180 BPM).
-6. Click **Clear pattern** to turn off all steps.
-7. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
-8. Click **Record** to capture the live mix in WebM or OGG, adjust the beat while recording, and click **Stop & download** to save it.
+3. Use sections **A–D** to edit separate 16-step patterns. Each section is saved independently.
+4. Click **Add section** to append the selected section to the arrangement. Use each section's selector and arrows to change the order, add repeats, or remove entries. Enable **Loop arrangement** to repeat the sequence.
+5. Click **Play arrangement** to play the sequence and stop at its end, or **Start your beat** to loop the selected section continuously.
+6. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off.
+7. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
+8. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
+9. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

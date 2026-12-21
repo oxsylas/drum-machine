@@ -131,6 +131,17 @@
         margin-top: 20px;
       }
       .pattern-options { display: flex; align-items: center; gap: 10px; }
+      .clip-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+      .clip-tab {
+        min-width: 40px;
+        min-height: 34px;
+        border: 1px solid #343a35;
+        border-radius: 8px;
+        background: #191c1a;
+        color: #aeb3a9;
+        cursor: pointer;
+      }
+      .clip-tab[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
       .pattern-label { color: var(--muted); font-size: 11px; }
       .pattern-select {
         min-height: 36px;
@@ -145,6 +156,31 @@
       .pattern-select:focus-visible { outline: 2px solid white; outline-offset: 3px; }
       .save-status { color: var(--muted); font-size: 10px; }
       .pattern-actions { display: flex; align-items: center; gap: 8px; }
+      .arrangement {
+        margin-top: 16px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #171a18;
+      }
+      .arrangement-heading, .arrangement-controls, .arrangement-list, .arrangement-item {
+        display: flex;
+        align-items: center;
+      }
+      .arrangement-heading { justify-content: space-between; gap: 12px; }
+      .arrangement-heading strong { font-size: 12px; font-weight: 650; }
+      .arrangement-heading span { color: var(--muted); font-size: 10px; }
+      .arrangement-controls { gap: 8px; }
+      .arrangement-list { flex-wrap: wrap; gap: 8px; min-height: 38px; margin: 10px 0 0; padding: 0; list-style: none; }
+      .arrangement-item { gap: 5px; padding: 4px; border: 1px solid #343a35; border-radius: 8px; background: #1d211e; }
+      .arrangement-item select { min-height: 28px; border: 0; background: transparent; color: #e4e6df; font-size: 11px; }
+      .arrangement-item button { width: 26px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #aeb3a9; cursor: pointer; }
+      .arrangement-item button:hover { background: #303632; color: white; }
+      .arrangement-item button:disabled { opacity: .35; cursor: default; }
+      .arrangement-loop { display: flex; align-items: center; gap: 6px; color: #c1c5bd; font-size: 10px; white-space: nowrap; }
+      .arrangement-loop input { accent-color: var(--lime); }
+      .arrangement-play { min-height: 32px; }
+      .arrangement-empty { color: var(--muted); font-size: 11px; }
       .export-count {
         min-height: 36px;
         padding: 0 8px;
@@ -257,6 +293,9 @@
         .pattern-options { width: 100%; justify-content: space-between; }
         .pattern-select { flex: 1; }
         .pattern-actions { width: 100%; justify-content: space-between; }
+        .arrangement-heading { align-items: flex-start; flex-direction: column; }
+        .arrangement-controls { width: 100%; flex-wrap: wrap; }
+        .arrangement-controls .utility-button { flex: 1; }
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
         .sequencer { padding: 12px; }
@@ -314,6 +353,10 @@
 
       <section class="pattern-toolbar" aria-label="Pattern tools">
         <div class="pattern-options">
+          <span class="pattern-label">Sections</span>
+          <div class="clip-tabs" id="clip-tabs" role="group" aria-label="Select section"></div>
+        </div>
+        <div class="pattern-options">
           <label class="pattern-label" for="pattern-select">Starting point</label>
           <select class="pattern-select" id="pattern-select">
             <option value="classic">Classic</option>
@@ -335,6 +378,18 @@
           <button class="utility-button" id="export-wav" type="button">Export WAV</button>
           <button class="utility-button" id="randomize" type="button">Surprise me</button>
         </div>
+      </section>
+
+      <section class="arrangement" aria-label="Arrangement">
+        <div class="arrangement-heading">
+          <div><strong>Arrangement</strong> <span id="arrangement-summary">1 section</span></div>
+          <div class="arrangement-controls">
+            <label class="arrangement-loop"><input id="loop-arrangement" type="checkbox"> Loop arrangement</label>
+            <button class="utility-button" id="add-arrangement-section" type="button">Add section</button>
+            <button class="utility-button arrangement-play" id="play-arrangement" type="button">Play arrangement</button>
+          </div>
+        </div>
+        <ol class="arrangement-list" id="arrangement-list" aria-label="Arrangement sequence"></ol>
       </section>
 
       <div class="section-heading">
@@ -372,6 +427,18 @@
           "half-time": { kick: [0, 10], snare: [8], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [8] },
           empty: { kick: [], snare: [], hat: [], clap: [] }
         };
+        const sectionIds = ["A", "B", "C", "D"];
+        const emptyPatterns = () => Object.fromEntries(tracks.map(track => [track.id, []]));
+        const initialPatterns = Object.fromEntries(tracks.map(track => [track.id, [...track.pattern]]));
+        let clips = sectionIds.map((id, index) => ({
+          id,
+          patterns: index === 0 ? initialPatterns : emptyPatterns()
+        }));
+        let activeSection = "A";
+        let arrangement = ["A"];
+        let loopArrangement = false;
+        let arrangementIndex = 0;
+        let playMode = "loop";
         const storageKey = "pulse-drum-machine-pattern-v1";
         const stepMs = () => 60000 / Number(tempo.value) / 4;
         const tracksEl = document.querySelector("#tracks");
@@ -399,18 +466,36 @@
           const saved = localStorage.getItem(storageKey);
           if (saved) {
             const state = JSON.parse(saved);
-            if (!state || typeof state !== "object" || !state.patterns || typeof state.patterns !== "object") {
+            if (!state || typeof state !== "object") {
               throw new Error("Invalid saved pattern");
             }
-            tracks.forEach(track => {
-              const steps = state.patterns[track.id];
-              if (!Array.isArray(steps) || steps.some(step => !Number.isInteger(step) || step < 0 || step >= stepCount)) {
-                throw new Error("Invalid saved track");
+            const validatePatterns = patterns => {
+              if (!patterns || typeof patterns !== "object") throw new Error("Invalid saved pattern");
+              tracks.forEach(track => {
+                const steps = patterns[track.id];
+                if (!Array.isArray(steps) || steps.some(step => !Number.isInteger(step) || step < 0 || step >= stepCount)) {
+                  throw new Error("Invalid saved track");
+                }
+              });
+            };
+            if (Array.isArray(state.clips)) {
+              state.clips.forEach(clip => {
+                if (!clip || !sectionIds.includes(clip.id)) throw new Error("Invalid saved section");
+                validatePatterns(clip.patterns);
+              });
+              clips = sectionIds.map(id => {
+                const savedClip = state.clips.find(clip => clip.id === id);
+                return { id, patterns: savedClip ? Object.fromEntries(tracks.map(track => [track.id, [...new Set(savedClip.patterns[track.id])]])) : emptyPatterns() };
+              });
+              if (Array.isArray(state.arrangement) && state.arrangement.every(id => sectionIds.includes(id))) {
+                arrangement = [...state.arrangement].slice(0, 32);
               }
-            });
-            tracks.forEach(track => {
-              track.pattern = [...new Set(state.patterns[track.id])];
-            });
+              if (sectionIds.includes(state.activeSection)) activeSection = state.activeSection;
+              loopArrangement = state.loopArrangement === true;
+            } else {
+              validatePatterns(state.patterns);
+              clips[0].patterns = Object.fromEntries(tracks.map(track => [track.id, [...new Set(state.patterns[track.id])]]));
+            }
             if (Number.isInteger(state.tempo) && state.tempo >= 60 && state.tempo <= 180) {
               tempo.value = String(state.tempo);
               document.querySelector("#tempo-value").textContent = String(state.tempo);
@@ -422,11 +507,15 @@
           initialSaveStatus = "Saved pattern unavailable";
         }
         saveStatus.textContent = initialSaveStatus;
+        tracks.forEach(track => {
+          track.pattern = [...clips.find(clip => clip.id === activeSection).patterns[track.id]];
+        });
 
         function syncTrackPatternsFromGrid() {
           tracks.forEach(track => {
             track.pattern = [...document.querySelectorAll(`.step.active[data-track="${track.id}"]`)]
               .map(button => Number(button.dataset.step));
+            clips.find(clip => clip.id === activeSection).patterns[track.id] = [...track.pattern];
           });
         }
 
@@ -435,6 +524,10 @@
           try {
             localStorage.setItem(storageKey, JSON.stringify({
               patterns: Object.fromEntries(tracks.map(track => [track.id, track.pattern])),
+              clips,
+              activeSection,
+              arrangement,
+              loopArrangement,
               tempo: Number(tempo.value)
             }));
             saveStatus.textContent = "Saved in this browser";
@@ -453,6 +546,116 @@
             })
           );
           patternSelect.value = match ? match[0] : "custom";
+        }
+
+        function switchSection(sectionId, persist = true) {
+          syncTrackPatternsFromGrid();
+          activeSection = sectionId;
+          tracks.forEach(track => {
+            track.pattern = [...clips.find(clip => clip.id === sectionId).patterns[track.id]];
+            document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
+              const active = track.pattern.includes(Number(button.dataset.step));
+              button.classList.toggle("active", active);
+              button.setAttribute("aria-pressed", String(active));
+            });
+          });
+          document.querySelectorAll(".clip-tab").forEach(button => {
+            button.setAttribute("aria-pressed", String(button.dataset.section === sectionId));
+          });
+          updatePresetSelection();
+          if (persist) saveState();
+        }
+
+        function renderClipTabs() {
+          const tabs = document.querySelector("#clip-tabs");
+          tabs.replaceChildren();
+          const locked = playing && playMode === "arrangement";
+          sectionIds.forEach(sectionId => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "clip-tab";
+            button.dataset.section = sectionId;
+            button.textContent = sectionId;
+            button.setAttribute("aria-label", `Edit section ${sectionId}`);
+            button.setAttribute("aria-pressed", String(sectionId === activeSection));
+            button.disabled = locked;
+            button.addEventListener("click", () => switchSection(sectionId));
+            tabs.append(button);
+          });
+        }
+
+        function renderArrangement() {
+          const list = document.querySelector("#arrangement-list");
+          const playArrangementButton = document.querySelector("#play-arrangement");
+          const addButton = document.querySelector("#add-arrangement-section");
+          const locked = playing && playMode === "arrangement";
+          list.replaceChildren();
+          arrangement.forEach((sectionId, index) => {
+            const item = document.createElement("li");
+            item.className = "arrangement-item";
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", `Arrangement section ${index + 1}`);
+            select.disabled = locked;
+            sectionIds.forEach(id => {
+              const option = document.createElement("option");
+              option.value = id;
+              option.textContent = `Section ${id}`;
+              option.selected = id === sectionId;
+              select.append(option);
+            });
+            select.addEventListener("change", () => {
+              arrangement[index] = select.value;
+              renderArrangement();
+              saveState();
+            });
+            const moveUp = document.createElement("button");
+            moveUp.type = "button";
+            moveUp.textContent = "↑";
+            moveUp.setAttribute("aria-label", `Move section ${index + 1} up`);
+            moveUp.disabled = index === 0;
+            moveUp.disabled ||= locked;
+            moveUp.addEventListener("click", () => {
+              [arrangement[index - 1], arrangement[index]] = [arrangement[index], arrangement[index - 1]];
+              renderArrangement();
+              saveState();
+            });
+            const moveDown = document.createElement("button");
+            moveDown.type = "button";
+            moveDown.textContent = "↓";
+            moveDown.setAttribute("aria-label", `Move section ${index + 1} down`);
+            moveDown.disabled = index === arrangement.length - 1;
+            moveDown.disabled ||= locked;
+            moveDown.addEventListener("click", () => {
+              [arrangement[index], arrangement[index + 1]] = [arrangement[index + 1], arrangement[index]];
+              renderArrangement();
+              saveState();
+            });
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "×";
+            remove.setAttribute("aria-label", `Remove section ${index + 1}`);
+            remove.disabled = locked;
+            remove.addEventListener("click", () => {
+              arrangement.splice(index, 1);
+              renderArrangement();
+              saveState();
+            });
+            item.append(select, moveUp, moveDown, remove);
+            list.append(item);
+          });
+          document.querySelector("#arrangement-summary").textContent =
+            `${arrangement.length} ${arrangement.length === 1 ? "section" : "sections"}`;
+          if (!arrangement.length) {
+            const empty = document.createElement("li");
+            empty.className = "arrangement-empty";
+            empty.textContent = "Add sections to build an arrangement.";
+            list.append(empty);
+          }
+          addButton.disabled = arrangement.length >= 32 || locked;
+          playArrangementButton.disabled = arrangement.length === 0 && !locked;
+          const loopControl = document.querySelector("#loop-arrangement");
+          loopControl.checked = loopArrangement;
+          loopControl.disabled = locked;
         }
 
         const stepHead = document.querySelector("#step-head");
@@ -502,6 +705,8 @@
           tracksEl.append(row);
         });
         updatePresetSelection();
+        renderClipTabs();
+        renderArrangement();
 
         function getAudio() {
           if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -599,7 +804,7 @@
 
         const sounds = { kick: playKick, snare: playSnare, hat: playHat, clap: playClap };
 
-        function scheduleStep(step, time) {
+        function scheduleStep(step, time, sectionId = activeSection) {
           const context = getAudio();
           document.querySelectorAll(".step.current").forEach(button => button.classList.remove("current"));
           const delay = Math.max(0, (time - context.currentTime) * 1000);
@@ -611,23 +816,55 @@
           }, delay);
           visualTimers.push(visual);
 
+          const patterns = clips.find(clip => clip.id === sectionId).patterns;
           tracks.forEach(track => {
-            const button = document.querySelector(`.step[data-track="${track.id}"][data-step="${step}"]`);
-            if (button && button.classList.contains("active")) sounds[track.id](context, time);
+            if (patterns[track.id].includes(step)) sounds[track.id](context, time);
           });
         }
 
         function scheduler() {
           const context = getAudio();
           while (nextTime < context.currentTime + 0.1) {
-            scheduleStep(nextStep, nextTime);
+            const sectionId = playMode === "arrangement" ? arrangement[arrangementIndex] : activeSection;
+            if (sectionId && sectionId !== activeSection) switchSection(sectionId, false);
+            scheduleStep(nextStep, nextTime, sectionId);
             nextTime += stepMs() / 1000;
-            nextStep = (nextStep + 1) % stepCount;
+            nextStep++;
+            if (nextStep === stepCount) {
+              nextStep = 0;
+              if (playMode === "arrangement") {
+                if (arrangementIndex === arrangement.length - 1) {
+                  if (loopArrangement) {
+                    arrangementIndex = 0;
+                    switchSection(arrangement[arrangementIndex], false);
+                  } else {
+                    setPlaying(false);
+                    break;
+                  }
+                } else {
+                  arrangementIndex++;
+                  switchSection(arrangement[arrangementIndex], false);
+                }
+              }
+            }
           }
         }
 
-        function setPlaying(value) {
+        function setPlaying(value, mode = playMode) {
+          if (value && playing) {
+            window.clearInterval(schedulerTimer);
+            visualTimers.forEach(window.clearTimeout);
+            visualTimers = [];
+            document.querySelectorAll(".step.current").forEach(button => button.classList.remove("current"));
+          }
           playing = value;
+          if (playing) {
+            playMode = mode;
+            arrangementIndex = 0;
+            if (playMode === "arrangement" && arrangement.length) switchSection(arrangement[0], false);
+          }
+          renderClipTabs();
+          renderArrangement();
           playButton.setAttribute("aria-pressed", String(playing));
           playButton.setAttribute("aria-label", playing ? "Stop playback" : "Start playback");
           document.querySelector("#play-label").textContent = playing ? "Beat is playing" : "Start your beat";
@@ -636,6 +873,8 @@
             : '<path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.3a1 1 0 0 1 0 1.7l-9.1 5.3A1.1 1.1 0 0 1 8 16.3V5.8Z"/>';
           status.classList.toggle("playing", playing);
           statusText.textContent = playing ? "In the groove" : "Ready to play";
+          document.querySelector("#play-arrangement").textContent =
+            playing && playMode === "arrangement" ? "Stop arrangement" : "Play arrangement";
           if (playing) {
             getAudio();
             nextStep = 0;
@@ -646,10 +885,29 @@
             visualTimers.forEach(window.clearTimeout);
             visualTimers = [];
             document.querySelectorAll(".step.current").forEach(button => button.classList.remove("current"));
+            saveState();
           }
         }
 
-        playButton.addEventListener("click", () => setPlaying(!playing));
+        playButton.addEventListener("click", () => {
+          if (playing) setPlaying(false);
+          else setPlaying(true, "loop");
+        });
+        document.querySelector("#play-arrangement").addEventListener("click", () => {
+          if (playing && playMode === "arrangement") setPlaying(false);
+          else if (arrangement.length) setPlaying(true, "arrangement");
+        });
+        document.querySelector("#add-arrangement-section").addEventListener("click", () => {
+          if (arrangement.length < 32) {
+            arrangement.push(activeSection);
+            renderArrangement();
+            saveState();
+          }
+        });
+        document.querySelector("#loop-arrangement").addEventListener("change", event => {
+          loopArrangement = event.currentTarget.checked;
+          saveState();
+        });
         document.querySelector("#clear").addEventListener("click", () => {
           document.querySelectorAll(".step.active").forEach(button => {
             button.classList.remove("active");
@@ -670,6 +928,7 @@
               button.setAttribute("aria-pressed", String(active));
             });
           });
+          syncTrackPatternsFromGrid();
           saveState();
         });
         document.querySelector("#randomize").addEventListener("click", () => {
@@ -691,6 +950,7 @@
             });
           });
           updatePresetSelection();
+          syncTrackPatternsFromGrid();
           saveState();
         });
         tempo.addEventListener("input", () => {
@@ -745,7 +1005,7 @@
           recordButton.textContent = "Stop & download";
           recordButton.classList.add("recording");
           recordButton.setAttribute("aria-pressed", "true");
-          if (!playing) setPlaying(true);
+          if (!playing) setPlaying(true, "loop");
           statusText.textContent = "Recording";
           context.resume();
         });
@@ -820,7 +1080,8 @@
         document.addEventListener("keydown", event => {
           if (event.code === "Space" && !event.repeat && !["BUTTON", "INPUT"].includes(document.activeElement.tagName)) {
             event.preventDefault();
-            setPlaying(!playing);
+            if (playing) setPlaying(false);
+            else setPlaying(true, "loop");
           }
         });
       })();
