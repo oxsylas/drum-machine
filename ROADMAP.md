@@ -3,8 +3,8 @@
 ## Sequencing and composition
 
 - [x] Multi-pattern composition with pattern switching, chaining, and arrangements
-- Variable step counts, including 8, 16, and 32 steps
-- Multiple time signatures, including 3/4 and 6/8
+- [x] Variable step counts, including 8, 16, and 32 steps
+- [x] Multiple time signatures, including 3/4 and 6/8
 - Swing, groove, and per-hit humanization
 - BPM automation and tempo changes between sections
 

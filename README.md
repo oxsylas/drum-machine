@@ -1,6 +1,6 @@
 # Pulse Drum Machine
 
-A simple, browser-based 16-step drum machine. It creates its sounds in the browser with the Web Audio API, so there are no audio files or dependencies to install.
+A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patterns and 4/4, 3/4, or 6/8 time signatures. It creates its sounds in the browser with the Web Audio API, so there are no audio files or dependencies to install.
 
 ## Use it
 
@@ -10,12 +10,13 @@ A simple, browser-based 16-step drum machine. It creates its sounds in the brows
    ```
    Then visit <http://localhost:8000>.
 2. Choose a starting point: **Classic**, **Four on the floor**, **Breakbeat**, **Half-time**, or **Empty**. Click **Surprise me** to generate a new beat.
-3. Use sections **A–D** to edit separate 16-step patterns. Each section is saved independently.
-4. Click **Add section** to append the selected section to the arrangement. Use each section's selector and arrows to change the order, add repeats, or remove entries. Enable **Loop arrangement** to repeat the sequence.
-5. Click **Play arrangement** to play the sequence and stop at its end, or **Start your beat** to loop the selected section continuously.
-6. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off.
-7. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
-8. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
-9. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
+3. Choose **8**, **16**, or **32** steps per bar and a **4/4**, **3/4**, or **6/8** time signature. The grid is evenly divided across each bar; BPM remains based on quarter notes.
+4. Use sections **A–D** to edit separate patterns. Each section is saved independently.
+5. Click **Add section** to append the selected section to the arrangement. Use each section's selector and arrows to change the order, add repeats, or remove entries. Enable **Loop arrangement** to repeat the sequence.
+6. Click **Play arrangement** to play the sequence and stop at its end, or **Start your beat** to loop the selected section continuously.
+7. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off.
+8. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
+9. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
+10. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

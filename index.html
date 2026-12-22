@@ -125,12 +125,14 @@
 
       .pattern-toolbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 14px;
         margin-top: 20px;
       }
       .pattern-options { display: flex; align-items: center; gap: 10px; }
+      .sequence-settings { flex-wrap: wrap; }
       .clip-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
       .clip-tab {
         min-width: 40px;
@@ -247,7 +249,7 @@
       }
       .instrument-name { font-size: 11px; font-weight: 600; }
       .instrument-kind { margin-top: 3px; color: #71776f; font-size: 9px; }
-      .steps { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 6px; }
+      .steps { display: grid; grid-template-columns: repeat(var(--step-count, 16), minmax(0, 1fr)); gap: 6px; }
       .step {
         position: relative;
         height: 31px;
@@ -258,7 +260,7 @@
         cursor: pointer;
         transition: background .12s, border-color .12s, transform .12s;
       }
-      .step:nth-child(4n + 1) { margin-left: 2px; }
+      .step.beat-start { margin-left: 2px; }
       .step:hover { border-color: #656d63; transform: translateY(-1px); }
       .step.active { border-color: var(--track-color); background: color-mix(in srgb, var(--track-color) 75%, #222); }
       .step.current::after {
@@ -356,6 +358,20 @@
           <span class="pattern-label">Sections</span>
           <div class="clip-tabs" id="clip-tabs" role="group" aria-label="Select section"></div>
         </div>
+        <div class="pattern-options sequence-settings">
+          <label class="pattern-label" for="step-count">Steps</label>
+          <select class="pattern-select" id="step-count" aria-label="Steps per bar">
+            <option value="8">8</option>
+            <option value="16" selected>16</option>
+            <option value="32">32</option>
+          </select>
+          <label class="pattern-label" for="time-signature">Time</label>
+          <select class="pattern-select" id="time-signature" aria-label="Time signature">
+            <option value="4/4" selected>4/4</option>
+            <option value="3/4">3/4</option>
+            <option value="6/8">6/8</option>
+          </select>
+        </div>
         <div class="pattern-options">
           <label class="pattern-label" for="pattern-select">Starting point</label>
           <select class="pattern-select" id="pattern-select">
@@ -393,7 +409,7 @@
       </section>
 
       <div class="section-heading">
-        <h2>Step sequencer <span style="color:var(--muted);font-weight:400">/ 16 steps</span></h2>
+        <h2>Step sequencer <span id="step-count-label" style="color:var(--muted);font-weight:400">/ 16 steps</span></h2>
         <p>Tap a step to add or remove a hit</p>
       </div>
 
@@ -419,7 +435,14 @@
           { id: "hat", name: "Hi-hat", kind: "Closed", icon: "H", color: "#76c9ca", pattern: [0, 2, 4, 6, 8, 10, 12, 14] },
           { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [] }
         ];
-        const stepCount = 16;
+        const stepCounts = [8, 16, 32];
+        const timeSignatures = {
+          "4/4": { numerator: 4, denominator: 4, group: 1 },
+          "3/4": { numerator: 3, denominator: 4, group: 1 },
+          "6/8": { numerator: 6, denominator: 8, group: 3 }
+        };
+        let stepCount = 16;
+        let timeSignature = "4/4";
         const presets = {
           classic: { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [] },
           "four-on-the-floor": { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12] },
@@ -440,7 +463,9 @@
         let arrangementIndex = 0;
         let playMode = "loop";
         const storageKey = "pulse-drum-machine-pattern-v1";
-        const stepMs = () => 60000 / Number(tempo.value) / 4;
+        const barQuarterBeats = () => timeSignatures[timeSignature].numerator * 4 / timeSignatures[timeSignature].denominator;
+        const stepSeconds = () => 60 / Number(tempo.value) * barQuarterBeats() / stepCount;
+        const stepMs = () => stepSeconds() * 1000;
         const tracksEl = document.querySelector("#tracks");
         const playButton = document.querySelector("#play");
         const status = document.querySelector("#status");
@@ -453,6 +478,8 @@
         let nextStep = 0;
         let nextTime = 0;
         let schedulerTimer;
+        let arrangementStopTimer;
+        let arrangementFinishing = false;
         let visualTimers = [];
         let persistenceAvailable = true;
         let initialSaveStatus = "";
@@ -469,6 +496,16 @@
             if (!state || typeof state !== "object") {
               throw new Error("Invalid saved pattern");
             }
+            if (state.stepCount !== undefined) {
+              if (!stepCounts.includes(state.stepCount)) throw new Error("Invalid saved step count");
+              stepCount = state.stepCount;
+            }
+            if (state.timeSignature !== undefined) {
+              if (!Object.hasOwn(timeSignatures, state.timeSignature)) throw new Error("Invalid saved time signature");
+              timeSignature = state.timeSignature;
+            }
+            document.querySelector("#step-count").value = String(stepCount);
+            document.querySelector("#time-signature").value = timeSignature;
             const validatePatterns = patterns => {
               if (!patterns || typeof patterns !== "object") throw new Error("Invalid saved pattern");
               tracks.forEach(track => {
@@ -528,6 +565,8 @@
               activeSection,
               arrangement,
               loopArrangement,
+              stepCount,
+              timeSignature,
               tempo: Number(tempo.value)
             }));
             saveStatus.textContent = "Saved in this browser";
@@ -541,11 +580,15 @@
           const match = Object.entries(presets).find(([, pattern]) =>
             tracks.every(track => {
               const actual = track.pattern;
-              const expected = pattern[track.id];
+              const expected = pattern[track.id].map(step => Math.round(step * stepCount / 16));
               return actual.length === expected.length && actual.every((step, index) => step === expected[index]);
             })
           );
           patternSelect.value = match ? match[0] : "custom";
+        }
+
+        function scaledPresetSteps(steps) {
+          return [...new Set(steps.map(step => Math.min(stepCount - 1, Math.round(step * stepCount / 16))))];
         }
 
         function switchSection(sectionId, persist = true) {
@@ -658,52 +701,65 @@
           loopControl.disabled = locked;
         }
 
-        const stepHead = document.querySelector("#step-head");
-        for (let i = 0; i < stepCount; i++) {
-          const number = document.createElement("span");
-          number.className = `step-number${i % 4 === 0 ? " beat" : ""}`;
-          number.textContent = i % 4 === 0 ? String(i + 1) : "·";
-          stepHead.append(number);
-        }
-
-        tracks.forEach((track, trackIndex) => {
-          if (trackIndex > 0) {
-            const divider = document.createElement("div");
-            divider.className = "row-divider";
-            divider.setAttribute("aria-hidden", "true");
-            tracksEl.append(divider);
-          }
-          const row = document.createElement("div");
-          row.className = "track-row";
-          row.style.setProperty("--track-color", track.color);
-          const label = document.createElement("div");
-          label.className = "track-label";
-          label.innerHTML = `<span class="instrument-icon" aria-hidden="true">${track.icon}</span><span><span class="instrument-name">${track.name}</span><span class="instrument-kind">${track.kind}</span></span>`;
-          const steps = document.createElement("div");
-          steps.className = "steps";
-          steps.setAttribute("role", "group");
-          steps.setAttribute("aria-label", `${track.name} steps`);
+        function renderSequencer() {
+          const stepHead = document.querySelector("#step-head");
+          const beat = timeSignatures[timeSignature];
+          const beatCount = beat.numerator / beat.group;
+          const beatLabels = new Map(Array.from({ length: beatCount }, (_, index) => [
+            Math.round(index * beat.group / beat.numerator * stepCount),
+            index + 1
+          ]));
+          stepHead.replaceChildren();
+          document.querySelector("#grid").style.setProperty("--step-count", stepCount);
+          document.querySelector("#step-count-label").textContent = `/ ${stepCount} steps · ${timeSignature}`;
           for (let i = 0; i < stepCount; i++) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = `step${track.pattern.includes(i) ? " active" : ""}`;
-            button.style.setProperty("--track-color", track.color);
-            button.dataset.track = track.id;
-            button.dataset.step = i;
-            button.setAttribute("aria-label", `${track.name}, step ${i + 1}`);
-            button.setAttribute("aria-pressed", String(track.pattern.includes(i)));
-            button.addEventListener("click", () => {
-              const isActive = button.classList.toggle("active");
-              button.setAttribute("aria-pressed", String(isActive));
-              syncTrackPatternsFromGrid();
-              updatePresetSelection();
-              saveState();
-            });
-            steps.append(button);
+            const number = document.createElement("span");
+            const beatNumber = beatLabels.get(i);
+            number.className = `step-number${beatNumber ? " beat" : ""}`;
+            number.textContent = beatNumber || "·";
+            stepHead.append(number);
           }
-          row.append(label, steps);
-          tracksEl.append(row);
-        });
+          tracksEl.replaceChildren();
+          tracks.forEach((track, trackIndex) => {
+            if (trackIndex > 0) {
+              const divider = document.createElement("div");
+              divider.className = "row-divider";
+              divider.setAttribute("aria-hidden", "true");
+              tracksEl.append(divider);
+            }
+            const row = document.createElement("div");
+            row.className = "track-row";
+            row.style.setProperty("--track-color", track.color);
+            const label = document.createElement("div");
+            label.className = "track-label";
+            label.innerHTML = `<span class="instrument-icon" aria-hidden="true">${track.icon}</span><span><span class="instrument-name">${track.name}</span><span class="instrument-kind">${track.kind}</span></span>`;
+            const steps = document.createElement("div");
+            steps.className = "steps";
+            steps.setAttribute("role", "group");
+            steps.setAttribute("aria-label", `${track.name} steps`);
+            for (let i = 0; i < stepCount; i++) {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = `step${track.pattern.includes(i) ? " active" : ""}${beatLabels.has(i) ? " beat-start" : ""}`;
+              button.style.setProperty("--track-color", track.color);
+              button.dataset.track = track.id;
+              button.dataset.step = i;
+              button.setAttribute("aria-label", `${track.name}, step ${i + 1}`);
+              button.setAttribute("aria-pressed", String(track.pattern.includes(i)));
+              button.addEventListener("click", () => {
+                const isActive = button.classList.toggle("active");
+                button.setAttribute("aria-pressed", String(isActive));
+                syncTrackPatternsFromGrid();
+                updatePresetSelection();
+                saveState();
+              });
+              steps.append(button);
+            }
+            row.append(label, steps);
+            tracksEl.append(row);
+          });
+        }
+        renderSequencer();
         updatePresetSelection();
         renderClipTabs();
         renderArrangement();
@@ -823,6 +879,7 @@
         }
 
         function scheduler() {
+          if (arrangementFinishing) return;
           const context = getAudio();
           while (nextTime < context.currentTime + 0.1) {
             const sectionId = playMode === "arrangement" ? arrangement[arrangementIndex] : activeSection;
@@ -838,7 +895,11 @@
                     arrangementIndex = 0;
                     switchSection(arrangement[arrangementIndex], false);
                   } else {
-                    setPlaying(false);
+                    arrangementFinishing = true;
+                    arrangementStopTimer = window.setTimeout(
+                      () => setPlaying(false),
+                      Math.max(0, (nextTime - context.currentTime) * 1000)
+                    );
                     break;
                   }
                 } else {
@@ -861,12 +922,15 @@
           if (playing) {
             playMode = mode;
             arrangementIndex = 0;
+            arrangementFinishing = false;
             if (playMode === "arrangement" && arrangement.length) switchSection(arrangement[0], false);
           }
           renderClipTabs();
           renderArrangement();
           playButton.setAttribute("aria-pressed", String(playing));
           playButton.setAttribute("aria-label", playing ? "Stop playback" : "Start playback");
+          document.querySelector("#step-count").disabled = playing;
+          document.querySelector("#time-signature").disabled = playing;
           document.querySelector("#play-label").textContent = playing ? "Beat is playing" : "Start your beat";
           document.querySelector("#play-icon").innerHTML = playing
             ? '<path d="M7 6.5A1.5 1.5 0 0 1 8.5 5h1A1.5 1.5 0 0 1 11 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 7 17.5v-11Zm6 0A1.5 1.5 0 0 1 14.5 5h1A1.5 1.5 0 0 1 17 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-11Z"/>'
@@ -882,6 +946,8 @@
             schedulerTimer = window.setInterval(scheduler, 25);
           } else {
             window.clearInterval(schedulerTimer);
+            window.clearTimeout(arrangementStopTimer);
+            arrangementFinishing = false;
             visualTimers.forEach(window.clearTimeout);
             visualTimers = [];
             document.querySelectorAll(".step.current").forEach(button => button.classList.remove("current"));
@@ -917,11 +983,34 @@
           updatePresetSelection();
           saveState();
         });
+        document.querySelector("#step-count").addEventListener("change", event => {
+          syncTrackPatternsFromGrid();
+          const previousStepCount = stepCount;
+          stepCount = Number(event.currentTarget.value);
+          clips.forEach(clip => {
+            tracks.forEach(track => {
+              clip.patterns[track.id] = [...new Set(clip.patterns[track.id].map(step =>
+                Math.min(stepCount - 1, Math.round(step * stepCount / previousStepCount))
+              ))];
+            });
+          });
+          tracks.forEach(track => {
+            track.pattern = [...clips.find(clip => clip.id === activeSection).patterns[track.id]];
+          });
+          renderSequencer();
+          updatePresetSelection();
+          saveState();
+        });
+        document.querySelector("#time-signature").addEventListener("change", event => {
+          timeSignature = event.currentTarget.value;
+          renderSequencer();
+          saveState();
+        });
         patternSelect.addEventListener("change", () => {
           const pattern = presets[patternSelect.value];
           if (!pattern) return;
           tracks.forEach(track => {
-            track.pattern = [...pattern[track.id]];
+            track.pattern = scaledPresetSteps(pattern[track.id]);
             document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
               const active = track.pattern.includes(Number(button.dataset.step));
               button.classList.toggle("active", active);
@@ -935,11 +1024,12 @@
           tracks.forEach(track => {
             track.pattern = Array.from({ length: stepCount }, (_, step) => step)
               .filter(step => {
+                const templateStep = Math.floor(step * 16 / stepCount) % 16;
                 const probability = {
-                  kick: step % 4 === 0 ? 0.78 : 0.19,
-                  snare: step % 8 === 4 ? 0.78 : 0.09,
-                  hat: step % 2 === 0 ? 0.86 : 0.28,
-                  clap: step % 8 === 4 ? 0.38 : 0.06
+                  kick: templateStep % 4 === 0 ? 0.78 : 0.19,
+                  snare: templateStep % 8 === 4 ? 0.78 : 0.09,
+                  hat: templateStep % 2 === 0 ? 0.86 : 0.28,
+                  clap: templateStep % 8 === 4 ? 0.38 : 0.06
                 }[track.id];
                 return Math.random() < probability;
               });
@@ -1052,7 +1142,7 @@
           saveStatus.textContent = "Rendering offline";
           try {
             const bpm = Number(tempo.value);
-            const secondsPerStep = 60 / bpm / 4;
+            const secondsPerStep = 60 / bpm * barQuarterBeats() / stepCount;
             const bars = Number(document.querySelector("#export-count").value);
             const duration = bars * stepCount * secondsPerStep + 0.5;
             const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -1067,7 +1157,7 @@
               }
             }
             const rendered = await offline.startRendering();
-            downloadBlob(encodeWav(rendered), `pulse-${bpm}bpm-${bars}bar.wav`);
+            downloadBlob(encodeWav(rendered), `pulse-${timeSignature.replace("/", "-")}-${stepCount}steps-${bpm}bpm-${bars}bar.wav`);
             saveStatus.textContent = "WAV exported";
           } catch (error) {
             saveStatus.textContent = error.message || "Could not export WAV";
