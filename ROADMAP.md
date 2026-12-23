@@ -10,7 +10,7 @@
 
 ## Mixing and sound
 
-- Per-track volume, mute, solo, and stereo panning
+- [x] Per-track volume, mute, solo, and stereo panning
 - Effects for reverb, delay, compression, distortion, and EQ
 - A master output limiter
 - Custom audio sample uploads and per-track sample replacement

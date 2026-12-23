@@ -122,6 +122,18 @@
         transition: border-color .15s, color .15s;
       }
       .utility-button:hover { border-color: #747d70; color: white; }
+      .mix-toggle {
+        min-height: 25px;
+        padding: 0 9px;
+        border: 1px solid #343a35;
+        border-radius: 6px;
+        background: transparent;
+        color: #aeb3a9;
+        font-size: 9px;
+        cursor: pointer;
+      }
+      .mix-toggle[aria-pressed="true"] { border-color: var(--track-color); color: var(--track-color); }
+      .mix-toggle:focus-visible, input[type="range"]:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 
       .pattern-toolbar {
         display: flex;
@@ -221,8 +233,8 @@
         border-radius: 14px;
         background: var(--panel);
       }
-      .grid { min-width: 770px; }
-      .step-head { height: 25px; padding-left: 138px; }
+      .grid { min-width: 900px; }
+      .step-head { height: 25px; padding-left: 221px; }
       .step-number {
         display: grid;
         flex: 1;
@@ -233,8 +245,14 @@
       }
       .step-number.beat { color: #a4aa9d; }
 
-      .track-row { display: grid; grid-template-columns: 122px 1fr; gap: 16px; align-items: center; min-height: 57px; }
+      .track-row { display: grid; grid-template-columns: 205px 1fr; gap: 16px; align-items: center; min-height: 99px; }
+      .track-controls { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
       .track-label { gap: 10px; min-width: 0; }
+      .track-mix-controls { display: grid; gap: 4px; }
+      .mix-slider { display: grid; grid-template-columns: 30px 1fr 34px; align-items: center; gap: 5px; color: #898d86; font-size: 9px; }
+      .mix-slider input { width: 100%; min-width: 0; height: 3px; }
+      .mix-value { color: #c1c5bd; font-size: 9px; text-align: right; font-variant-numeric: tabular-nums; }
+      .mix-buttons { display: flex; gap: 5px; }
       .instrument-icon {
         display: grid;
         width: 29px;
@@ -301,8 +319,8 @@
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
         .sequencer { padding: 12px; }
-        .step-head { padding-left: 121px; }
-        .track-row { grid-template-columns: 105px 1fr; gap: 16px; }
+        .step-head { padding-left: 197px; }
+        .track-row { grid-template-columns: 185px 1fr; gap: 12px; }
         .steps { gap: 4px; }
         .step { height: 29px; }
         .bottom-bar { align-items: flex-start; flex-direction: column; }
@@ -430,10 +448,10 @@
     <script>
       (() => {
         const tracks = [
-          { id: "kick", name: "Kick", kind: "Bass drum", icon: "K", color: "#d3f36b", pattern: [0, 4, 8, 12] },
-          { id: "snare", name: "Snare", kind: "Acoustic", icon: "S", color: "#f39b67", pattern: [4, 12] },
-          { id: "hat", name: "Hi-hat", kind: "Closed", icon: "H", color: "#76c9ca", pattern: [0, 2, 4, 6, 8, 10, 12, 14] },
-          { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [] }
+          { id: "kick", name: "Kick", kind: "Bass drum", icon: "K", color: "#d3f36b", pattern: [0, 4, 8, 12], volume: 80, muted: false, solo: false, pan: 0 },
+          { id: "snare", name: "Snare", kind: "Acoustic", icon: "S", color: "#f39b67", pattern: [4, 12], volume: 80, muted: false, solo: false, pan: 0 },
+          { id: "hat", name: "Hi-hat", kind: "Closed", icon: "H", color: "#76c9ca", pattern: [0, 2, 4, 6, 8, 10, 12, 14], volume: 80, muted: false, solo: false, pan: 0 },
+          { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [], volume: 80, muted: false, solo: false, pan: 0 }
         ];
         const stepCounts = [8, 16, 32];
         const timeSignatures = {
@@ -484,6 +502,7 @@
         let persistenceAvailable = true;
         let initialSaveStatus = "";
         let masterGain;
+        const trackAudioOutputs = new WeakMap();
         let recorderDestination;
         let mediaRecorder;
         let recordedChunks = [];
@@ -495,6 +514,24 @@
             const state = JSON.parse(saved);
             if (!state || typeof state !== "object") {
               throw new Error("Invalid saved pattern");
+            }
+            if (state.mixer !== undefined) {
+              if (!state.mixer || typeof state.mixer !== "object" || Array.isArray(state.mixer)) {
+                throw new Error("Invalid saved mixer");
+              }
+              tracks.forEach(track => {
+                const settings = state.mixer[track.id];
+                if (settings === undefined) return;
+                if (!settings || !Number.isInteger(settings.volume) || settings.volume < 0 || settings.volume > 100 ||
+                    typeof settings.muted !== "boolean" || typeof settings.solo !== "boolean" ||
+                    !Number.isInteger(settings.pan) || settings.pan < -100 || settings.pan > 100) {
+                  throw new Error("Invalid saved mixer track");
+                }
+                track.volume = settings.volume;
+                track.muted = settings.muted;
+                track.solo = settings.solo;
+                track.pan = settings.pan;
+              });
             }
             if (state.stepCount !== undefined) {
               if (!stepCounts.includes(state.stepCount)) throw new Error("Invalid saved step count");
@@ -567,7 +604,10 @@
               loopArrangement,
               stepCount,
               timeSignature,
-              tempo: Number(tempo.value)
+              tempo: Number(tempo.value),
+              mixer: Object.fromEntries(tracks.map(({ id, volume, muted, solo, pan }) =>
+                [id, { volume, muted, solo, pan }]
+              ))
             }));
             saveStatus.textContent = "Saved in this browser";
           } catch {
@@ -733,6 +773,49 @@
             const label = document.createElement("div");
             label.className = "track-label";
             label.innerHTML = `<span class="instrument-icon" aria-hidden="true">${track.icon}</span><span><span class="instrument-name">${track.name}</span><span class="instrument-kind">${track.kind}</span></span>`;
+            const controls = document.createElement("div");
+            controls.className = "track-controls";
+            const mixControls = document.createElement("div");
+            mixControls.className = "track-mix-controls";
+            [
+              { key: "volume", title: "Volume", min: 0, max: 100, value: track.volume, display: `${track.volume}%` },
+              { key: "pan", title: "Pan", min: -100, max: 100, value: track.pan, display: formatPan(track.pan) }
+            ].forEach(control => {
+              const sliderLabel = document.createElement("label");
+              sliderLabel.className = "mix-slider";
+              const title = document.createElement("span");
+              title.textContent = control.title;
+              const slider = document.createElement("input");
+              slider.type = "range";
+              slider.min = String(control.min);
+              slider.max = String(control.max);
+              slider.value = String(control.value);
+              slider.dataset.track = track.id;
+              slider.dataset.trackMix = control.key;
+              slider.setAttribute("aria-label", `${track.name} ${control.title.toLowerCase()}`);
+              const value = document.createElement("span");
+              value.className = "mix-value";
+              value.dataset.mixValue = control.key;
+              value.textContent = control.display;
+              sliderLabel.append(title, slider, value);
+              mixControls.append(sliderLabel);
+            });
+            const mixButtons = document.createElement("div");
+            mixButtons.className = "mix-buttons";
+            ["muted", "solo"].forEach(key => {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "mix-toggle";
+              button.dataset.track = track.id;
+              button.dataset.trackMix = key;
+              button.textContent = key === "muted" ? "Mute" : "Solo";
+              button.setAttribute("aria-label", `${key === "muted" ? "Mute" : "Solo"} ${track.name}`);
+              button.setAttribute("aria-pressed", String(track[key]));
+              button.style.setProperty("--track-color", track.color);
+              mixButtons.append(button);
+            });
+            mixControls.append(mixButtons);
+            controls.append(label, mixControls);
             const steps = document.createElement("div");
             steps.className = "steps";
             steps.setAttribute("role", "group");
@@ -755,14 +838,40 @@
               });
               steps.append(button);
             }
-            row.append(label, steps);
+            row.append(controls, steps);
             tracksEl.append(row);
           });
+        }
+
+        function formatPan(pan) {
+          if (pan === 0) return "C";
+          return `${pan < 0 ? "L" : "R"} ${Math.abs(pan)}`;
         }
         renderSequencer();
         updatePresetSelection();
         renderClipTabs();
         renderArrangement();
+        tracksEl.addEventListener("input", event => {
+          const control = event.target;
+          if (!control.dataset.trackMix || !["volume", "pan"].includes(control.dataset.trackMix)) return;
+          const track = tracks.find(item => item.id === control.dataset.track);
+          if (!track) return;
+          track[control.dataset.trackMix] = Number(control.value);
+          const value = control.closest(".mix-slider").querySelector(".mix-value");
+          value.textContent = control.dataset.trackMix === "volume" ? `${track.volume}%` : formatPan(track.pan);
+          updateTrackAudioOutputs();
+          saveState();
+        });
+        tracksEl.addEventListener("click", event => {
+          const button = event.target.closest("button[data-track-mix]");
+          if (!button || !["muted", "solo"].includes(button.dataset.trackMix)) return;
+          const track = tracks.find(item => item.id === button.dataset.track);
+          if (!track) return;
+          track[button.dataset.trackMix] = !track[button.dataset.trackMix];
+          button.setAttribute("aria-pressed", String(track[button.dataset.trackMix]));
+          updateTrackAudioOutputs();
+          saveState();
+        });
 
         function getAudio() {
           if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -779,8 +888,46 @@
           return audio;
         }
 
-        function getOutput(context) {
-          return context === audio && masterGain ? masterGain : context.destination;
+        function trackIsAudible(track) {
+          const hasSolo = tracks.some(item => item.solo);
+          return !track.muted && (!hasSolo || track.solo);
+        }
+
+        function getTrackOutput(context, trackId) {
+          let outputs = trackAudioOutputs.get(context);
+          if (!outputs) {
+            outputs = new Map();
+            trackAudioOutputs.set(context, outputs);
+          }
+          let output = outputs.get(trackId);
+          if (!output) {
+            const track = tracks.find(item => item.id === trackId);
+            const gain = context.createGain();
+            const panner = typeof context.createStereoPanner === "function" ? context.createStereoPanner() : null;
+            const destination = context === audio && masterGain ? masterGain : context.destination;
+            gain.gain.value = trackIsAudible(track) ? track.volume / 100 : 0;
+            if (panner) {
+              panner.pan.value = track.pan / 100;
+              gain.connect(panner).connect(destination);
+            } else {
+              gain.connect(destination);
+            }
+            output = { gain, panner };
+            outputs.set(trackId, output);
+          }
+          return output.gain;
+        }
+
+        function updateTrackAudioOutputs() {
+          if (!audio) return;
+          const outputs = trackAudioOutputs.get(audio);
+          if (!outputs) return;
+          tracks.forEach(track => {
+            const output = outputs.get(track.id);
+            if (!output) return;
+            output.gain.gain.setTargetAtTime(trackIsAudible(track) ? track.volume / 100 : 0, audio.currentTime, 0.01);
+            if (output.panner) output.panner.pan.setTargetAtTime(track.pan / 100, audio.currentTime, 0.01);
+          });
         }
 
         function noiseBuffer(context) {
@@ -798,7 +945,7 @@
           oscillator.frequency.exponentialRampToValueAtTime(42, time + 0.13);
           gain.gain.setValueAtTime(0.9, time);
           gain.gain.exponentialRampToValueAtTime(0.001, time + 0.32);
-          oscillator.connect(gain).connect(getOutput(context));
+          oscillator.connect(gain).connect(getTrackOutput(context, "kick"));
           oscillator.start(time);
           oscillator.stop(time + 0.33);
         }
@@ -812,7 +959,7 @@
           filter.frequency.value = 1200;
           noiseGain.gain.setValueAtTime(0.55, time);
           noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
-          source.connect(filter).connect(noiseGain).connect(getOutput(context));
+          source.connect(filter).connect(noiseGain).connect(getTrackOutput(context, "snare"));
           source.start(time);
           source.stop(time + 0.2);
           const tone = context.createOscillator();
@@ -821,7 +968,7 @@
           tone.frequency.value = 180;
           toneGain.gain.setValueAtTime(0.28, time);
           toneGain.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
-          tone.connect(toneGain).connect(getOutput(context));
+          tone.connect(toneGain).connect(getTrackOutput(context, "snare"));
           tone.start(time);
           tone.stop(time + 0.11);
         }
@@ -835,7 +982,7 @@
           filter.frequency.value = 7500;
           gain.gain.setValueAtTime(0.23, time);
           gain.gain.exponentialRampToValueAtTime(0.001, time + 0.055);
-          source.connect(filter).connect(gain).connect(getOutput(context));
+          source.connect(filter).connect(gain).connect(getTrackOutput(context, "hat"));
           source.start(time);
           source.stop(time + 0.06);
         }
@@ -852,7 +999,7 @@
             filter.Q.value = 0.7;
             gain.gain.setValueAtTime(0.32, burstTime);
             gain.gain.exponentialRampToValueAtTime(0.001, burstTime + 0.12);
-            source.connect(filter).connect(gain).connect(getOutput(context));
+            source.connect(filter).connect(gain).connect(getTrackOutput(context, "clap"));
             source.start(burstTime);
             source.stop(burstTime + 0.13);
           }

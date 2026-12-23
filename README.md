@@ -15,8 +15,9 @@ A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patte
 5. Click **Add section** to append the selected section to the arrangement. Use each section's selector and arrows to change the order, add repeats, or remove entries. Enable **Loop arrangement** to repeat the sequence.
 6. Click **Play arrangement** to play the sequence and stop at its end, or **Start your beat** to loop the selected section continuously.
 7. Click any step in the Kick, Snare, Hi-hat, or Clap row to turn that hit on or off.
-8. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
-9. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
-10. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
+8. Adjust each track's volume and left/right pan, or use **Mute** and **Solo** to shape the mix. These settings are saved in this browser and also apply to WAV export.
+9. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
+10. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
+11. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.
