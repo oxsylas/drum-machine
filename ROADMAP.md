@@ -11,8 +11,8 @@
 ## Mixing and sound
 
 - [x] Per-track volume, mute, solo, and stereo panning
-- Effects for reverb, delay, compression, distortion, and EQ
-- A master output limiter
+- [x] Effects for reverb, delay, compression, distortion, and EQ
+- [x] A master output limiter
 - Custom audio sample uploads and per-track sample replacement
 - Keyboard and MIDI pad mapping
 

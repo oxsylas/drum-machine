@@ -19,5 +19,6 @@ A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patte
 9. Adjust the BPM slider to change the tempo (60–180 BPM), or click **Clear pattern** to turn off all steps in the selected section.
 10. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
 11. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
+12. Shape the master mix with reverb, delay, compression, distortion, three-band EQ, output gain, and a limiter. Effect settings are saved in this browser and are applied to live playback, recording, and WAV export.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

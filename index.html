@@ -295,6 +295,46 @@
       .step.active.current { box-shadow: 0 0 14px color-mix(in srgb, var(--track-color) 30%, transparent); }
       .row-divider { height: 1px; margin: 3px 0; background: #272d29; }
 
+      .effects {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .effect-module {
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #171a18;
+      }
+      .effect-module h3 {
+        margin: 0 0 10px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .02em;
+      }
+      .effect-control {
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr) 38px;
+        align-items: center;
+        gap: 5px;
+        margin-top: 7px;
+        color: var(--muted);
+        font-size: 8px;
+      }
+      .effect-control input {
+        width: 100%;
+        min-width: 0;
+        height: 3px;
+      }
+      .effect-value {
+        color: #c1c5bd;
+        font-size: 8px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
       .bottom-bar { justify-content: space-between; gap: 16px; margin-top: 15px; color: var(--muted); font-size: 10px; }
       .legend { display: flex; align-items: center; gap: 8px; }
       .legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
@@ -316,6 +356,7 @@
         .arrangement-heading { align-items: flex-start; flex-direction: column; }
         .arrangement-controls { width: 100%; flex-wrap: wrap; }
         .arrangement-controls .utility-button { flex: 1; }
+        .effects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
         .sequencer { padding: 12px; }
@@ -426,6 +467,41 @@
         <ol class="arrangement-list" id="arrangement-list" aria-label="Arrangement sequence"></ol>
       </section>
 
+      <section class="effects" aria-label="Effects">
+        <div class="effect-module">
+          <h3>Reverb</h3>
+          <label class="effect-control"><span>Mix</span><input id="reverb-mix" type="range" min="0" max="100" value="12"><span class="effect-value" id="reverb-mix-value">12%</span></label>
+          <label class="effect-control"><span>Decay</span><input id="reverb-decay" type="range" min="0" max="100" value="40"><span class="effect-value" id="reverb-decay-value">1.8 s</span></label>
+        </div>
+        <div class="effect-module">
+          <h3>Delay</h3>
+          <label class="effect-control"><span>Time</span><input id="delay-time" type="range" min="50" max="800" value="240"><span class="effect-value" id="delay-time-value">240 ms</span></label>
+          <label class="effect-control"><span>Mix</span><input id="delay-mix" type="range" min="0" max="100" value="10"><span class="effect-value" id="delay-mix-value">10%</span></label>
+          <label class="effect-control"><span>FDBK</span><input id="delay-feedback" type="range" min="0" max="85" value="28"><span class="effect-value" id="delay-feedback-value">28%</span></label>
+        </div>
+        <div class="effect-module">
+          <h3>Compressor</h3>
+          <label class="effect-control"><span>Thresh</span><input id="compress-threshold" type="range" min="-60" max="0" value="-18"><span class="effect-value" id="compress-threshold-value">-18 dB</span></label>
+          <label class="effect-control"><span>Ratio</span><input id="compress-ratio" type="range" min="1" max="20" value="4"><span class="effect-value" id="compress-ratio-value">4:1</span></label>
+        </div>
+        <div class="effect-module">
+          <h3>Distortion</h3>
+          <label class="effect-control"><span>Drive</span><input id="distortion-drive" type="range" min="0" max="100" value="18"><span class="effect-value" id="distortion-drive-value">18%</span></label>
+          <label class="effect-control"><span>Mix</span><input id="distortion-mix" type="range" min="0" max="100" value="0"><span class="effect-value" id="distortion-mix-value">0%</span></label>
+        </div>
+        <div class="effect-module">
+          <h3>EQ</h3>
+          <label class="effect-control"><span>Low</span><input id="eq-low" type="range" min="-12" max="12" value="0"><span class="effect-value" id="eq-low-value">0 dB</span></label>
+          <label class="effect-control"><span>Mid</span><input id="eq-mid" type="range" min="-12" max="12" value="0"><span class="effect-value" id="eq-mid-value">0 dB</span></label>
+          <label class="effect-control"><span>High</span><input id="eq-high" type="range" min="-12" max="12" value="0"><span class="effect-value" id="eq-high-value">0 dB</span></label>
+        </div>
+        <div class="effect-module">
+          <h3>Master</h3>
+          <label class="effect-control"><span>Output</span><input id="master-volume" type="range" min="0" max="100" value="85"><span class="effect-value" id="master-volume-value">85%</span></label>
+          <label class="effect-control"><span>Limiter</span><input id="limiter-threshold" type="range" min="-12" max="0" value="-1"><span class="effect-value" id="limiter-threshold-value">-1 dB</span></label>
+        </div>
+      </section>
+
       <div class="section-heading">
         <h2>Step sequencer <span id="step-count-label" style="color:var(--muted);font-weight:400">/ 16 steps</span></h2>
         <p>Tap a step to add or remove a hit</p>
@@ -502,6 +578,39 @@
         let persistenceAvailable = true;
         let initialSaveStatus = "";
         let masterGain;
+        const effectState = {
+          reverbMix: 12,
+          reverbDecay: 40,
+          delayTime: 240,
+          delayMix: 10,
+          delayFeedback: 28,
+          compressThreshold: -18,
+          compressRatio: 4,
+          distortionDrive: 18,
+          distortionMix: 0,
+          eqLow: 0,
+          eqMid: 0,
+          eqHigh: 0,
+          masterVolume: 85,
+          limiterThreshold: -1
+        };
+        const effectRanges = {
+          reverbMix: [0, 100],
+          reverbDecay: [0, 100],
+          delayTime: [50, 800],
+          delayMix: [0, 100],
+          delayFeedback: [0, 85],
+          compressThreshold: [-60, 0],
+          compressRatio: [1, 20],
+          distortionDrive: [0, 100],
+          distortionMix: [0, 100],
+          eqLow: [-12, 12],
+          eqMid: [-12, 12],
+          eqHigh: [-12, 12],
+          masterVolume: [0, 100],
+          limiterThreshold: [-12, 0]
+        };
+        const effectNodes = new WeakMap();
         const trackAudioOutputs = new WeakMap();
         let recorderDestination;
         let mediaRecorder;
@@ -532,6 +641,22 @@
                 track.solo = settings.solo;
                 track.pan = settings.pan;
               });
+            }
+            if (state.effects !== undefined) {
+              if (!state.effects || typeof state.effects !== "object" || Array.isArray(state.effects)) {
+                throw new Error("Invalid saved effects");
+              }
+              for (const [key, value] of Object.entries(effectState)) {
+                if (state.effects[key] !== undefined) {
+                  const savedValue = state.effects[key];
+                  const range = effectRanges[key];
+                  if (typeof savedValue !== "number" || !Number.isFinite(savedValue) ||
+                      !range || savedValue < range[0] || savedValue > range[1]) {
+                    throw new Error("Invalid saved effect");
+                  }
+                  effectState[key] = savedValue;
+                }
+              }
             }
             if (state.stepCount !== undefined) {
               if (!stepCounts.includes(state.stepCount)) throw new Error("Invalid saved step count");
@@ -607,7 +732,8 @@
               tempo: Number(tempo.value),
               mixer: Object.fromEntries(tracks.map(({ id, volume, muted, solo, pan }) =>
                 [id, { volume, muted, solo, pan }]
-              ))
+              )),
+              effects: { ...effectState }
             }));
             saveStatus.textContent = "Saved in this browser";
           } catch {
@@ -878,14 +1004,123 @@
           if (audio.state === "suspended") audio.resume();
           if (!masterGain) {
             masterGain = audio.createGain();
-            masterGain.gain.value = 0.85;
+            masterGain.gain.value = effectState.masterVolume / 100;
             masterGain.connect(audio.destination);
             if (typeof audio.createMediaStreamDestination === "function") {
               recorderDestination = audio.createMediaStreamDestination();
               masterGain.connect(recorderDestination);
             }
           }
+          ensureEffectChain(audio);
           return audio;
+        }
+
+        function makeImpulse(context, seconds) {
+          const length = Math.ceil(context.sampleRate * seconds);
+          const impulse = context.createBuffer(2, length, context.sampleRate);
+          for (let channel = 0; channel < 2; channel++) {
+            const data = impulse.getChannelData(channel);
+            for (let i = 0; i < length; i++) {
+              const decay = Math.pow(1 - i / length, 2);
+              data[i] = (Math.random() * 2 - 1) * decay;
+            }
+          }
+          return impulse;
+        }
+
+        function makeDistortionCurve(amount) {
+          const samples = 44100;
+          const curve = new Float32Array(samples);
+          const drive = 1 + amount * 19;
+          for (let i = 0; i < samples; i++) {
+            const x = i * 2 / samples - 1;
+            curve[i] = Math.tanh(drive * x);
+          }
+          return curve;
+        }
+
+        function ensureEffectChain(context) {
+          let chain = effectNodes.get(context);
+          if (chain) return chain;
+
+          const input = context.createGain();
+          const compressor = context.createDynamicsCompressor();
+          const driveWet = context.createGain();
+          const driveDry = context.createGain();
+          const shaper = context.createWaveShaper();
+          const shaperOutput = context.createGain();
+          const low = context.createBiquadFilter();
+          const mid = context.createBiquadFilter();
+          const high = context.createBiquadFilter();
+          const limiter = context.createDynamicsCompressor();
+          const convolver = context.createConvolver();
+          const reverbWet = context.createGain();
+          const delay = context.createDelay(2);
+          const delayWet = context.createGain();
+          const delayFeedback = context.createGain();
+          const output = context.createGain();
+
+          compressor.threshold.value = effectState.compressThreshold;
+          compressor.knee.value = 12;
+          compressor.ratio.value = effectState.compressRatio;
+          compressor.attack.value = 0.003;
+          compressor.release.value = 0.25;
+
+          shaper.oversample = "2x";
+          shaper.curve = makeDistortionCurve(effectState.distortionDrive / 100);
+
+          low.type = "lowshelf";
+          low.frequency.value = 220;
+          low.gain.value = effectState.eqLow;
+          mid.type = "peaking";
+          mid.frequency.value = 1000;
+          mid.Q.value = 0.9;
+          mid.gain.value = effectState.eqMid;
+          high.type = "highshelf";
+          high.frequency.value = 6000;
+          high.gain.value = effectState.eqHigh;
+
+          limiter.threshold.value = effectState.limiterThreshold;
+          limiter.knee.value = 0;
+          limiter.ratio.value = 20;
+          limiter.attack.value = 0.003;
+          limiter.release.value = 0.08;
+
+          convolver.buffer = makeImpulse(context, 0.7 + effectState.reverbDecay / 100 * 2.3);
+          reverbWet.gain.value = effectState.reverbMix / 100;
+          input.connect(convolver).connect(reverbWet).connect(compressor);
+
+          delay.delayTime.value = effectState.delayTime / 1000;
+          delayWet.gain.value = effectState.delayMix / 100;
+          delayFeedback.gain.value = effectState.delayFeedback / 100;
+          input.connect(delay);
+          delay.connect(delayFeedback).connect(delay);
+          delay.connect(delayWet).connect(compressor);
+
+          driveDry.gain.value = 1 - effectState.distortionMix / 100;
+          driveWet.gain.value = effectState.distortionMix / 100;
+          shaperOutput.gain.value = 1;
+          input.connect(compressor);
+
+          compressor.connect(driveDry).connect(low);
+          compressor.connect(shaper).connect(driveWet).connect(low);
+          low.connect(mid).connect(high).connect(limiter).connect(output);
+          output.gain.value = context === audio && masterGain ? 1 : effectState.masterVolume / 100;
+
+          if (context === audio && masterGain) {
+            output.connect(masterGain);
+          } else {
+            output.connect(context.destination);
+          }
+
+          chain = {
+            input, compressor, shaper, reverbWet, convolver, delay, delayWet, delayFeedback,
+            low, mid, high, limiter, driveDry, driveWet, output,
+            reverbDecay: effectState.reverbDecay
+          };
+          effectNodes.set(context, chain);
+          updateEffectNodes(context);
+          return chain;
         }
 
         function trackIsAudible(track) {
@@ -904,7 +1139,7 @@
             const track = tracks.find(item => item.id === trackId);
             const gain = context.createGain();
             const panner = typeof context.createStereoPanner === "function" ? context.createStereoPanner() : null;
-            const destination = context === audio && masterGain ? masterGain : context.destination;
+            const destination = ensureEffectChain(context).input;
             gain.gain.value = trackIsAudible(track) ? track.volume / 100 : 0;
             if (panner) {
               panner.pan.value = track.pan / 100;
@@ -928,6 +1163,36 @@
             output.gain.gain.setTargetAtTime(trackIsAudible(track) ? track.volume / 100 : 0, audio.currentTime, 0.01);
             if (output.panner) output.panner.pan.setTargetAtTime(track.pan / 100, audio.currentTime, 0.01);
           });
+        }
+
+        function updateEffectNodes(context = audio) {
+          if (!context) return;
+          const chain = effectNodes.get(context);
+          if (!chain) return;
+          const now = context.currentTime;
+          const setTarget = (param, value) => param.setTargetAtTime(value, now, 0.01);
+          chain.compressor.threshold.setTargetAtTime(effectState.compressThreshold, now, 0.01);
+          chain.compressor.ratio.setTargetAtTime(effectState.compressRatio, now, 0.01);
+          chain.reverbWet.gain.setTargetAtTime(effectState.reverbMix / 100, now, 0.01);
+          if (chain.reverbDecay !== effectState.reverbDecay) {
+            chain.convolver.buffer = makeImpulse(context, 0.7 + effectState.reverbDecay / 100 * 2.3);
+            chain.reverbDecay = effectState.reverbDecay;
+          }
+          chain.delay.delayTime.setTargetAtTime(effectState.delayTime / 1000, now, 0.01);
+          chain.delayWet.gain.setTargetAtTime(effectState.delayMix / 100, now, 0.01);
+          chain.delayFeedback.gain.setTargetAtTime(effectState.delayFeedback / 100, now, 0.01);
+          chain.low.gain.setTargetAtTime(effectState.eqLow, now, 0.01);
+          chain.mid.gain.setTargetAtTime(effectState.eqMid, now, 0.01);
+          chain.high.gain.setTargetAtTime(effectState.eqHigh, now, 0.01);
+          chain.limiter.threshold.setTargetAtTime(effectState.limiterThreshold, now, 0.01);
+          chain.driveDry.gain.setTargetAtTime(1 - effectState.distortionMix / 100, now, 0.01);
+          chain.driveWet.gain.setTargetAtTime(effectState.distortionMix / 100, now, 0.01);
+          chain.shaper.curve = makeDistortionCurve(effectState.distortionDrive / 100);
+          if (context === audio && masterGain) {
+            masterGain.gain.setTargetAtTime(effectState.masterVolume / 100, now, 0.01);
+          } else {
+            chain.output.gain.setTargetAtTime(effectState.masterVolume / 100, now, 0.01);
+          }
         }
 
         function noiseBuffer(context) {
@@ -1195,6 +1460,36 @@
           saveState();
         });
 
+        const effectControls = [
+          { id: "reverb-mix", key: "reverbMix", format: value => `${value}%` },
+          { id: "reverb-decay", key: "reverbDecay", format: value => `${(0.7 + value / 100 * 2.3).toFixed(1)} s` },
+          { id: "delay-time", key: "delayTime", format: value => `${value} ms` },
+          { id: "delay-mix", key: "delayMix", format: value => `${value}%` },
+          { id: "delay-feedback", key: "delayFeedback", format: value => `${value}%` },
+          { id: "compress-threshold", key: "compressThreshold", format: value => `${value} dB` },
+          { id: "compress-ratio", key: "compressRatio", format: value => `${value}:1` },
+          { id: "distortion-drive", key: "distortionDrive", format: value => `${value}%` },
+          { id: "distortion-mix", key: "distortionMix", format: value => `${value}%` },
+          { id: "eq-low", key: "eqLow", format: value => `${value > 0 ? "+" : ""}${value} dB` },
+          { id: "eq-mid", key: "eqMid", format: value => `${value > 0 ? "+" : ""}${value} dB` },
+          { id: "eq-high", key: "eqHigh", format: value => `${value > 0 ? "+" : ""}${value} dB` },
+          { id: "master-volume", key: "masterVolume", format: value => `${value}%` },
+          { id: "limiter-threshold", key: "limiterThreshold", format: value => `${value} dB` }
+        ];
+        effectControls.forEach(control => {
+          const input = document.querySelector(`#${control.id}`);
+          const value = document.querySelector(`#${control.id}-value`);
+          input.value = String(effectState[control.key]);
+          value.textContent = control.format(effectState[control.key]);
+          input.addEventListener("input", () => {
+            const number = Number(input.value);
+            effectState[control.key] = number;
+            value.textContent = control.format(number);
+            updateEffectNodes();
+            saveState();
+          });
+        });
+
         function downloadBlob(blob, filename) {
           const url = URL.createObjectURL(blob);
           const link = document.createElement("a");
@@ -1291,7 +1586,13 @@
             const bpm = Number(tempo.value);
             const secondsPerStep = 60 / bpm * barQuarterBeats() / stepCount;
             const bars = Number(document.querySelector("#export-count").value);
-            const duration = bars * stepCount * secondsPerStep + 0.5;
+            const reverbSeconds = 0.7 + effectState.reverbDecay / 100 * 2.3;
+            const feedback = effectState.delayFeedback / 100;
+            const delayTime = effectState.delayTime / 1000;
+            const delayTail = feedback <= 0
+              ? delayTime
+              : delayTime * Math.log(0.001) / Math.log(Math.max(0.01, feedback));
+            const duration = bars * stepCount * secondsPerStep + reverbSeconds + delayTail + 0.5;
             const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
             if (!OfflineContext) throw new Error("Offline rendering is not supported");
             const offline = new OfflineContext(2, Math.ceil(duration * 44100), 44100);
