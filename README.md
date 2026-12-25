@@ -20,5 +20,6 @@ A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patte
 10. Choose **1**, **2**, or **4** bars, then click **Export WAV** to render a downloadable WAV file.
 11. Click **Record** to capture live playback in WebM or OGG, then click **Stop & download** to save it.
 12. Shape the master mix with reverb, delay, compression, distortion, three-band EQ, output gain, and a limiter. Effect settings are saved in this browser and are applied to live playback, recording, and WAV export.
+13. Adjust **Swing**, **Groove**, and **Humanize** to shift off-beat timing and add deterministic per-hit timing and velocity variation. Timing settings are saved and applied to live playback and WAV export.
 
 Your pattern and tempo are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

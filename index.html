@@ -195,6 +195,31 @@
       .arrangement-loop input { accent-color: var(--lime); }
       .arrangement-play { min-height: 32px; }
       .arrangement-empty { color: var(--muted); font-size: 11px; }
+      .timing-panel {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 16px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #171a18;
+      }
+      .timing-control {
+        display: grid;
+        grid-template-columns: 58px minmax(0, 1fr) 38px;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .timing-control input { width: 100%; min-width: 0; height: 4px; }
+      .timing-value {
+        color: #c1c5bd;
+        font-size: 9px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
       .export-count {
         min-height: 36px;
         padding: 0 8px;
@@ -356,6 +381,7 @@
         .arrangement-heading { align-items: flex-start; flex-direction: column; }
         .arrangement-controls { width: 100%; flex-wrap: wrap; }
         .arrangement-controls .utility-button { flex: 1; }
+        .timing-panel { grid-template-columns: 1fr; }
         .effects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
@@ -467,6 +493,24 @@
         <ol class="arrangement-list" id="arrangement-list" aria-label="Arrangement sequence"></ol>
       </section>
 
+      <section class="timing-panel" aria-label="Timing and humanization">
+        <label class="timing-control" for="swing">
+          <span>Swing</span>
+          <input id="swing" type="range" min="0" max="100" value="0">
+          <span class="timing-value" id="swing-value">0%</span>
+        </label>
+        <label class="timing-control" for="groove">
+          <span>Groove</span>
+          <input id="groove" type="range" min="0" max="100" value="0">
+          <span class="timing-value" id="groove-value">0%</span>
+        </label>
+        <label class="timing-control" for="humanize">
+          <span>Humanize</span>
+          <input id="humanize" type="range" min="0" max="100" value="0">
+          <span class="timing-value" id="humanize-value">0%</span>
+        </label>
+      </section>
+
       <section class="effects" aria-label="Effects">
         <div class="effect-module">
           <h3>Reverb</h3>
@@ -537,6 +581,7 @@
         };
         let stepCount = 16;
         let timeSignature = "4/4";
+        const timingState = { swing: 0, groove: 0, humanize: 0 };
         const presets = {
           classic: { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [] },
           "four-on-the-floor": { kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12] },
@@ -658,6 +703,20 @@
                 }
               }
             }
+            if (state.timing !== undefined) {
+              if (!state.timing || typeof state.timing !== "object" || Array.isArray(state.timing)) {
+                throw new Error("Invalid saved timing");
+              }
+              for (const key of Object.keys(timingState)) {
+                if (state.timing[key] !== undefined) {
+                  const savedValue = state.timing[key];
+                  if (!Number.isInteger(savedValue) || savedValue < 0 || savedValue > 100) {
+                    throw new Error("Invalid saved timing value");
+                  }
+                  timingState[key] = savedValue;
+                }
+              }
+            }
             if (state.stepCount !== undefined) {
               if (!stepCounts.includes(state.stepCount)) throw new Error("Invalid saved step count");
               stepCount = state.stepCount;
@@ -730,6 +789,7 @@
               stepCount,
               timeSignature,
               tempo: Number(tempo.value),
+              timing: { ...timingState },
               mixer: Object.fromEntries(tracks.map(({ id, volume, muted, solo, pan }) =>
                 [id, { volume, muted, solo, pan }]
               )),
@@ -1202,27 +1262,27 @@
           return buffer;
         }
 
-        function playKick(context, time) {
+        function playKick(context, time, velocity = 1) {
           const oscillator = context.createOscillator();
           const gain = context.createGain();
           oscillator.type = "sine";
           oscillator.frequency.setValueAtTime(150, time);
           oscillator.frequency.exponentialRampToValueAtTime(42, time + 0.13);
-          gain.gain.setValueAtTime(0.9, time);
+          gain.gain.setValueAtTime(0.9 * velocity, time);
           gain.gain.exponentialRampToValueAtTime(0.001, time + 0.32);
           oscillator.connect(gain).connect(getTrackOutput(context, "kick"));
           oscillator.start(time);
           oscillator.stop(time + 0.33);
         }
 
-        function playSnare(context, time) {
+        function playSnare(context, time, velocity = 1) {
           const source = context.createBufferSource();
           const filter = context.createBiquadFilter();
           const noiseGain = context.createGain();
           source.buffer = noiseBuffer(context);
           filter.type = "highpass";
           filter.frequency.value = 1200;
-          noiseGain.gain.setValueAtTime(0.55, time);
+          noiseGain.gain.setValueAtTime(0.55 * velocity, time);
           noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
           source.connect(filter).connect(noiseGain).connect(getTrackOutput(context, "snare"));
           source.start(time);
@@ -1231,28 +1291,28 @@
           const toneGain = context.createGain();
           tone.type = "triangle";
           tone.frequency.value = 180;
-          toneGain.gain.setValueAtTime(0.28, time);
+          toneGain.gain.setValueAtTime(0.28 * velocity, time);
           toneGain.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
           tone.connect(toneGain).connect(getTrackOutput(context, "snare"));
           tone.start(time);
           tone.stop(time + 0.11);
         }
 
-        function playHat(context, time) {
+        function playHat(context, time, velocity = 1) {
           const source = context.createBufferSource();
           const filter = context.createBiquadFilter();
           const gain = context.createGain();
           source.buffer = noiseBuffer(context);
           filter.type = "highpass";
           filter.frequency.value = 7500;
-          gain.gain.setValueAtTime(0.23, time);
+          gain.gain.setValueAtTime(0.23 * velocity, time);
           gain.gain.exponentialRampToValueAtTime(0.001, time + 0.055);
           source.connect(filter).connect(gain).connect(getTrackOutput(context, "hat"));
           source.start(time);
           source.stop(time + 0.06);
         }
 
-        function playClap(context, time) {
+        function playClap(context, time, velocity = 1) {
           for (let burst = 0; burst < 3; burst++) {
             const source = context.createBufferSource();
             const filter = context.createBiquadFilter();
@@ -1262,7 +1322,7 @@
             filter.type = "bandpass";
             filter.frequency.value = 1700;
             filter.Q.value = 0.7;
-            gain.gain.setValueAtTime(0.32, burstTime);
+            gain.gain.setValueAtTime(0.32 * velocity, burstTime);
             gain.gain.exponentialRampToValueAtTime(0.001, burstTime + 0.12);
             source.connect(filter).connect(gain).connect(getTrackOutput(context, "clap"));
             source.start(burstTime);
@@ -1272,7 +1332,49 @@
 
         const sounds = { kick: playKick, snare: playSnare, hat: playHat, clap: playClap };
 
-        function scheduleStep(step, time, sectionId = activeSection) {
+        function hashHit(sectionId, trackId, step, bar) {
+          const text = `${sectionId}:${trackId}:${step}:${bar}`;
+          let hash = 2166136261;
+          for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+          }
+          return (hash >>> 0) / 4294967295;
+        }
+
+        function grooveTimingOffset(step, bar) {
+          const base = stepSeconds();
+          const swingOffset = step % 2 === 1
+            ? base * 0.35 * (timingState.swing / 100)
+            : 0;
+          const groovePattern = [0, 0.7, -0.18, 0.38, -0.08, 0.55, -0.25, 0.24];
+          const grooveOffset = groovePattern[(step + bar * 3) % groovePattern.length]
+            * base * 0.12 * (timingState.groove / 100);
+          return swingOffset + grooveOffset;
+        }
+
+        function humanization(step, trackId, bar, sectionId) {
+          const amount = timingState.humanize / 100;
+          if (!amount) return { offset: 0, velocity: 1 };
+          const random = hashHit(sectionId, trackId, step, bar);
+          const alternate = hashHit(trackId, sectionId, bar, step) * 2 - 1;
+          return {
+            offset: alternate * stepSeconds() * 0.075 * amount,
+            velocity: Math.max(0.62, Math.min(1.08, 1 - amount * 0.16 + random * amount * 0.32))
+          };
+        }
+
+        function hitTiming(step, trackId, bar, sectionId) {
+          const human = humanization(step, trackId, bar, sectionId);
+          return {
+            offset: grooveTimingOffset(step, bar) + human.offset,
+            velocity: human.velocity
+          };
+        }
+
+        let playbackBar = 0;
+
+        function scheduleStep(step, time, sectionId = activeSection, bar = playbackBar) {
           const context = getAudio();
           document.querySelectorAll(".step.current").forEach(button => button.classList.remove("current"));
           const delay = Math.max(0, (time - context.currentTime) * 1000);
@@ -1286,7 +1388,10 @@
 
           const patterns = clips.find(clip => clip.id === sectionId).patterns;
           tracks.forEach(track => {
-            if (patterns[track.id].includes(step)) sounds[track.id](context, time);
+            if (patterns[track.id].includes(step)) {
+              const hit = hitTiming(step, track.id, bar, sectionId);
+              sounds[track.id](context, time + hit.offset, hit.velocity);
+            }
           });
         }
 
@@ -1296,11 +1401,12 @@
           while (nextTime < context.currentTime + 0.1) {
             const sectionId = playMode === "arrangement" ? arrangement[arrangementIndex] : activeSection;
             if (sectionId && sectionId !== activeSection) switchSection(sectionId, false);
-            scheduleStep(nextStep, nextTime, sectionId);
+            scheduleStep(nextStep, nextTime, sectionId, playbackBar);
             nextTime += stepMs() / 1000;
             nextStep++;
             if (nextStep === stepCount) {
               nextStep = 0;
+              playbackBar++;
               if (playMode === "arrangement") {
                 if (arrangementIndex === arrangement.length - 1) {
                   if (loopArrangement) {
@@ -1354,6 +1460,7 @@
           if (playing) {
             getAudio();
             nextStep = 0;
+            playbackBar = 0;
             nextTime = audio.currentTime + 0.05;
             schedulerTimer = window.setInterval(scheduler, 25);
           } else {
@@ -1458,6 +1565,18 @@
         tempo.addEventListener("input", () => {
           document.querySelector("#tempo-value").textContent = tempo.value;
           saveState();
+        });
+
+        ["swing", "groove", "humanize"].forEach(key => {
+          const input = document.querySelector(`#${key}`);
+          const value = document.querySelector(`#${key}-value`);
+          input.value = String(timingState[key]);
+          value.textContent = `${timingState[key]}%`;
+          input.addEventListener("input", () => {
+            timingState[key] = Number(input.value);
+            value.textContent = `${timingState[key]}%`;
+            saveState();
+          });
         });
 
         const effectControls = [
@@ -1600,7 +1719,10 @@
               for (let step = 0; step < stepCount; step++) {
                 const time = bar * stepCount * secondsPerStep + step * secondsPerStep;
                 tracks.forEach(track => {
-                  if (track.pattern.includes(step)) sounds[track.id](offline, time);
+                  if (track.pattern.includes(step)) {
+                    const hit = hitTiming(step, track.id, bar, activeSection);
+                    sounds[track.id](offline, time + hit.offset, hit.velocity);
+                  }
                 });
               }
             }
