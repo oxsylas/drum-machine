@@ -103,6 +103,7 @@
       .tempo-value { min-width: 60px; text-align: right; }
       .tempo-value strong { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
       .tempo-value span { margin-left: 4px; color: var(--muted); font-size: 10px; letter-spacing: .1em; }
+      .tempo-scope { color: var(--muted); font-size: 10px; white-space: nowrap; }
       input[type="range"] {
         width: min(190px, 23vw);
         height: 4px;
@@ -433,6 +434,7 @@
         </div>
         <div class="tempo-control">
           <div class="tempo-value"><strong id="tempo-value">110</strong><span>BPM</span></div>
+          <span class="tempo-scope" id="tempo-scope">Section A</span>
           <input id="tempo" type="range" min="60" max="180" value="110" aria-label="Tempo, beats per minute">
           <span class="tempo-range-label">60 — 180</span>
         </div>
@@ -594,6 +596,7 @@
         const initialPatterns = Object.fromEntries(tracks.map(track => [track.id, [...track.pattern]]));
         let clips = sectionIds.map((id, index) => ({
           id,
+          bpm: 110,
           patterns: index === 0 ? initialPatterns : emptyPatterns()
         }));
         let activeSection = "A";
@@ -737,13 +740,26 @@
               });
             };
             if (Array.isArray(state.clips)) {
+              const savedTempo = Number.isInteger(state.tempo) && state.tempo >= 60 && state.tempo <= 180
+                ? state.tempo
+                : 110;
               state.clips.forEach(clip => {
                 if (!clip || !sectionIds.includes(clip.id)) throw new Error("Invalid saved section");
+                if (clip.bpm !== undefined &&
+                    (!Number.isInteger(clip.bpm) || clip.bpm < 60 || clip.bpm > 180)) {
+                  throw new Error("Invalid saved section tempo");
+                }
                 validatePatterns(clip.patterns);
               });
               clips = sectionIds.map(id => {
                 const savedClip = state.clips.find(clip => clip.id === id);
-                return { id, patterns: savedClip ? Object.fromEntries(tracks.map(track => [track.id, [...new Set(savedClip.patterns[track.id])]])) : emptyPatterns() };
+                return {
+                  id,
+                  bpm: savedClip?.bpm ?? savedTempo,
+                  patterns: savedClip
+                    ? Object.fromEntries(tracks.map(track => [track.id, [...new Set(savedClip.patterns[track.id])]]))
+                    : emptyPatterns()
+                };
               });
               if (Array.isArray(state.arrangement) && state.arrangement.every(id => sectionIds.includes(id))) {
                 arrangement = [...state.arrangement].slice(0, 32);
@@ -753,10 +769,10 @@
             } else {
               validatePatterns(state.patterns);
               clips[0].patterns = Object.fromEntries(tracks.map(track => [track.id, [...new Set(state.patterns[track.id])]]));
-            }
-            if (Number.isInteger(state.tempo) && state.tempo >= 60 && state.tempo <= 180) {
-              tempo.value = String(state.tempo);
-              document.querySelector("#tempo-value").textContent = String(state.tempo);
+              const savedTempo = Number.isInteger(state.tempo) && state.tempo >= 60 && state.tempo <= 180
+                ? state.tempo
+                : 110;
+              clips.forEach(clip => { clip.bpm = savedTempo; });
             }
             initialSaveStatus = "Restored from this browser";
           }
@@ -768,6 +784,10 @@
         tracks.forEach(track => {
           track.pattern = [...clips.find(clip => clip.id === activeSection).patterns[track.id]];
         });
+        tempo.value = String(clips.find(clip => clip.id === activeSection).bpm);
+        document.querySelector("#tempo-value").textContent = tempo.value;
+        document.querySelector("#tempo-scope").textContent = `Section ${activeSection}`;
+        tempo.setAttribute("aria-label", `Tempo for section ${activeSection}, beats per minute`);
 
         function syncTrackPatternsFromGrid() {
           tracks.forEach(track => {
@@ -820,6 +840,11 @@
         function switchSection(sectionId, persist = true) {
           syncTrackPatternsFromGrid();
           activeSection = sectionId;
+          const sectionTempo = clips.find(clip => clip.id === sectionId).bpm;
+          tempo.value = String(sectionTempo);
+          document.querySelector("#tempo-value").textContent = tempo.value;
+          document.querySelector("#tempo-scope").textContent = `Section ${sectionId}`;
+          tempo.setAttribute("aria-label", `Tempo for section ${sectionId}, beats per minute`);
           tracks.forEach(track => {
             track.pattern = [...clips.find(clip => clip.id === sectionId).patterns[track.id]];
             document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
@@ -1563,6 +1588,7 @@
           saveState();
         });
         tempo.addEventListener("input", () => {
+          clips.find(clip => clip.id === activeSection).bpm = Number(tempo.value);
           document.querySelector("#tempo-value").textContent = tempo.value;
           saveState();
         });
