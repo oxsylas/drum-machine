@@ -13,7 +13,7 @@
 - [x] Per-track volume, mute, solo, and stereo panning
 - [x] Effects for reverb, delay, compression, distortion, and EQ
 - [x] A master output limiter
-- Custom audio sample uploads and per-track sample replacement
+- [x] Custom audio sample uploads and per-track sample replacement
 - Keyboard and MIDI pad mapping
 
 ## Editing and library

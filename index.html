@@ -279,6 +279,20 @@
       .mix-slider input { width: 100%; min-width: 0; height: 3px; }
       .mix-value { color: #c1c5bd; font-size: 9px; text-align: right; font-variant-numeric: tabular-nums; }
       .mix-buttons { display: flex; gap: 5px; }
+      .sample-controls { display: flex; align-items: center; gap: 5px; min-width: 0; }
+      .sample-name { overflow: hidden; color: #898d86; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+      .sample-button, .sample-reset {
+        min-height: 24px;
+        padding: 0 7px;
+        border: 1px solid #343a35;
+        border-radius: 6px;
+        background: transparent;
+        color: #aeb3a9;
+        font-size: 9px;
+        cursor: pointer;
+      }
+      .sample-button:hover, .sample-reset:hover { border-color: #747d70; color: white; }
+      .sample-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
       .instrument-icon {
         display: grid;
         width: 29px;
@@ -626,6 +640,11 @@
         let persistenceAvailable = true;
         let initialSaveStatus = "";
         let masterGain;
+        const customSamples = new Map();
+        const decodedSamples = new Map();
+        let sampleBuffers = new WeakMap();
+        let sampleDatabasePromise;
+        let storedSamplesPromise;
         const effectState = {
           reverbMix: 12,
           reverbDecay: 40,
@@ -822,6 +841,137 @@
           }
         }
 
+        function openSampleDatabase() {
+          if (!sampleDatabasePromise) {
+            sampleDatabasePromise = new Promise((resolve, reject) => {
+              if (!("indexedDB" in window)) {
+                reject(new Error("Sample storage is not supported in this browser"));
+                return;
+              }
+              const request = window.indexedDB.open("pulse-drum-machine-samples", 1);
+              request.onupgradeneeded = () => {
+                if (!request.result.objectStoreNames.contains("samples")) {
+                  request.result.createObjectStore("samples", { keyPath: "trackId" });
+                }
+              };
+              request.onsuccess = () => resolve(request.result);
+              request.onerror = () => reject(new Error("Could not open sample storage"));
+              request.onblocked = () => reject(new Error("Sample storage is blocked by another tab"));
+            });
+          }
+          return sampleDatabasePromise;
+        }
+
+        function sampleStoreRequest(mode, action) {
+          return openSampleDatabase().then(database => new Promise((resolve, reject) => {
+            const transaction = database.transaction("samples", mode);
+            const request = action(transaction.objectStore("samples"));
+            let result;
+            request.onsuccess = () => { result = request.result; };
+            request.onerror = () => reject(new Error("Could not access saved samples"));
+            transaction.oncomplete = () => resolve(result);
+            transaction.onerror = () => reject(new Error("Could not save sample changes"));
+            transaction.onabort = () => reject(new Error("Sample storage transaction was cancelled"));
+          }));
+        }
+
+        function loadStoredSamples() {
+          if (!storedSamplesPromise) {
+            storedSamplesPromise = sampleStoreRequest("readonly", store => store.getAll()).then(records => {
+              records.forEach(record => {
+                if (tracks.some(track => track.id === record.trackId) &&
+                    record.file instanceof Blob && typeof record.name === "string") {
+                  customSamples.set(record.trackId, { file: record.file, name: record.name });
+                }
+              });
+              renderSampleControls();
+            });
+          }
+          return storedSamplesPromise;
+        }
+
+        async function prepareCustomSamples(context) {
+          try {
+            await loadStoredSamples();
+          } catch (error) {
+            if (customSamples.size) throw error;
+            saveStatus.textContent = error.message || "Sample storage is unavailable";
+          }
+          for (const [trackId, sample] of customSamples) {
+            if (!decodedSamples.has(trackId)) {
+              const decoded = await context.decodeAudioData(await sample.file.arrayBuffer());
+              decodedSamples.set(trackId, {
+                sampleRate: decoded.sampleRate,
+                channels: Array.from({ length: decoded.numberOfChannels }, (_, channel) =>
+                  new Float32Array(decoded.getChannelData(channel))
+                )
+              });
+            }
+          }
+        }
+
+        function getCustomSampleBuffer(context, trackId) {
+          const data = decodedSamples.get(trackId);
+          if (!data) return null;
+          let buffers = sampleBuffers.get(context);
+          if (!buffers) {
+            buffers = new Map();
+            sampleBuffers.set(context, buffers);
+          }
+          if (!buffers.has(trackId)) {
+            const buffer = context.createBuffer(data.channels.length, data.channels[0].length, data.sampleRate);
+            data.channels.forEach((channel, index) => buffer.getChannelData(index).set(channel));
+            buffers.set(trackId, buffer);
+          }
+          return buffers.get(trackId);
+        }
+
+        function renderSampleControls() {
+          tracks.forEach(track => {
+            const sample = customSamples.get(track.id);
+            const name = tracksEl.querySelector(`[data-sample-name="${track.id}"]`);
+            const picker = tracksEl.querySelector(`[data-sample-picker="${track.id}"]`);
+            const reset = tracksEl.querySelector(`[data-sample-reset="${track.id}"]`);
+            if (!name || !picker || !reset) return;
+            name.textContent = sample?.name || "";
+            name.title = sample?.name || "";
+            picker.textContent = sample ? "Replace sample" : "Upload sample";
+            reset.hidden = !sample;
+          });
+        }
+
+        async function replaceCustomSample(trackId, file) {
+          const track = tracks.find(item => item.id === trackId);
+          if (!track || !file || !file.size || (file.type && !file.type.startsWith("audio/"))) {
+            throw new Error("Choose a valid audio file");
+          }
+          const context = getAudio();
+          const decoded = await context.decodeAudioData(await file.arrayBuffer());
+          const sample = { file, name: file.name };
+          await sampleStoreRequest("readwrite", store => store.put({ trackId, ...sample }));
+          customSamples.set(trackId, sample);
+          decodedSamples.set(trackId, {
+            sampleRate: decoded.sampleRate,
+            channels: Array.from({ length: decoded.numberOfChannels }, (_, channel) =>
+              new Float32Array(decoded.getChannelData(channel))
+            )
+          });
+          sampleBuffers = new WeakMap();
+          renderSampleControls();
+          saveStatus.textContent = `Sample loaded for ${track.name}`;
+        }
+
+        async function removeCustomSample(trackId) {
+          const track = tracks.find(item => item.id === trackId);
+          if (!track || !customSamples.has(trackId)) return;
+          await sampleStoreRequest("readwrite", store => store.delete(trackId));
+          customSamples.delete(trackId);
+          decodedSamples.delete(trackId);
+          sampleBuffers = new WeakMap();
+          renderSampleControls();
+          saveStatus.textContent = `Default ${track.name} restored`;
+        }
+
         function updatePresetSelection() {
           const match = Object.entries(presets).find(([, pattern]) =>
             tracks.every(track => {
@@ -988,6 +1138,29 @@
             controls.className = "track-controls";
             const mixControls = document.createElement("div");
             mixControls.className = "track-mix-controls";
+            const sampleControls = document.createElement("div");
+            sampleControls.className = "sample-controls";
+            const sampleInput = document.createElement("input");
+            sampleInput.type = "file";
+            sampleInput.accept = "audio/*";
+            sampleInput.className = "sample-file-input";
+            sampleInput.dataset.sampleFile = track.id;
+            sampleInput.setAttribute("aria-label", `Choose audio sample for ${track.name}`);
+            const sampleButton = document.createElement("button");
+            sampleButton.type = "button";
+            sampleButton.className = "sample-button";
+            sampleButton.dataset.samplePicker = track.id;
+            sampleButton.textContent = "Upload sample";
+            const sampleName = document.createElement("span");
+            sampleName.className = "sample-name";
+            sampleName.dataset.sampleName = track.id;
+            const sampleReset = document.createElement("button");
+            sampleReset.type = "button";
+            sampleReset.className = "sample-reset";
+            sampleReset.dataset.sampleReset = track.id;
+            sampleReset.textContent = "Reset";
+            sampleReset.hidden = true;
+            sampleControls.append(sampleInput, sampleButton, sampleName, sampleReset);
             [
               { key: "volume", title: "Volume", min: 0, max: 100, value: track.volume, display: `${track.volume}%` },
               { key: "pan", title: "Pan", min: -100, max: 100, value: track.pan, display: formatPan(track.pan) }
@@ -1025,7 +1198,7 @@
               button.style.setProperty("--track-color", track.color);
               mixButtons.append(button);
             });
-            mixControls.append(mixButtons);
+            mixControls.append(sampleControls, mixButtons);
             controls.append(label, mixControls);
             const steps = document.createElement("div");
             steps.className = "steps";
@@ -1062,6 +1235,26 @@
         updatePresetSelection();
         renderClipTabs();
         renderArrangement();
+        renderSampleControls();
+        tracksEl.addEventListener("click", event => {
+          const picker = event.target.closest("button[data-sample-picker]");
+          if (picker) {
+            tracksEl.querySelector(`input[data-sample-file="${picker.dataset.samplePicker}"]`).click();
+            return;
+          }
+          const reset = event.target.closest("button[data-sample-reset]");
+          if (!reset) return;
+          removeCustomSample(reset.dataset.sampleReset).catch(error => {
+            saveStatus.textContent = error.message || "Could not reset sample";
+          });
+        });
+        tracksEl.addEventListener("change", event => {
+          const input = event.target;
+          if (!input.matches("input[data-sample-file]") || !input.files.length) return;
+          replaceCustomSample(input.dataset.sampleFile, input.files[0])
+            .catch(error => { saveStatus.textContent = error.message || "Could not load sample"; })
+            .finally(() => { input.value = ""; });
+        });
         tracksEl.addEventListener("input", event => {
           const control = event.target;
           if (!control.dataset.trackMix || !["volume", "pan"].includes(control.dataset.trackMix)) return;
@@ -1355,7 +1548,21 @@
           }
         }
 
-        const sounds = { kick: playKick, snare: playSnare, hat: playHat, clap: playClap };
+        const synthesizedSounds = { kick: playKick, snare: playSnare, hat: playHat, clap: playClap };
+
+        function playTrack(context, trackId, time, velocity = 1) {
+          const buffer = getCustomSampleBuffer(context, trackId);
+          if (!buffer) {
+            synthesizedSounds[trackId](context, time, velocity);
+            return;
+          }
+          const source = context.createBufferSource();
+          const gain = context.createGain();
+          source.buffer = buffer;
+          gain.gain.value = velocity;
+          source.connect(gain).connect(getTrackOutput(context, trackId));
+          source.start(time);
+        }
 
         function hashHit(sectionId, trackId, step, bar) {
           const text = `${sectionId}:${trackId}:${step}:${bar}`;
@@ -1415,7 +1622,7 @@
           tracks.forEach(track => {
             if (patterns[track.id].includes(step)) {
               const hit = hitTiming(step, track.id, bar, sectionId);
-              sounds[track.id](context, time + hit.offset, hit.velocity);
+              playTrack(context, track.id, time + hit.offset, hit.velocity);
             }
           });
         }
@@ -1454,7 +1661,29 @@
           }
         }
 
-        function setPlaying(value, mode = playMode) {
+        let playbackRequest = 0;
+        let startingPlayback = false;
+
+        async function setPlaying(value, mode = playMode) {
+          if (value) {
+            if (startingPlayback) return;
+            if (!playing) {
+              startingPlayback = true;
+              const request = ++playbackRequest;
+              try {
+                await prepareCustomSamples(getAudio());
+              } catch (error) {
+                saveStatus.textContent = error.message || "Could not load saved samples";
+                startingPlayback = false;
+                return;
+              }
+              if (request !== playbackRequest) return;
+              startingPlayback = false;
+            }
+          } else {
+            playbackRequest++;
+            startingPlayback = false;
+          }
           if (value && playing) {
             window.clearInterval(schedulerTimer);
             visualTimers.forEach(window.clearTimeout);
@@ -1500,11 +1729,11 @@
         }
 
         playButton.addEventListener("click", () => {
-          if (playing) setPlaying(false);
+          if (playing || startingPlayback) setPlaying(false);
           else setPlaying(true, "loop");
         });
         document.querySelector("#play-arrangement").addEventListener("click", () => {
-          if (playing && playMode === "arrangement") setPlaying(false);
+          if (startingPlayback || (playing && playMode === "arrangement")) setPlaying(false);
           else if (arrangement.length) setPlaying(true, "arrangement");
         });
         document.querySelector("#add-arrangement-section").addEventListener("click", () => {
@@ -1728,6 +1957,7 @@
           exportButton.textContent = "Rendering...";
           saveStatus.textContent = "Rendering offline";
           try {
+            await prepareCustomSamples(getAudio());
             const bpm = Number(tempo.value);
             const secondsPerStep = 60 / bpm * barQuarterBeats() / stepCount;
             const bars = Number(document.querySelector("#export-count").value);
@@ -1747,7 +1977,7 @@
                 tracks.forEach(track => {
                   if (track.pattern.includes(step)) {
                     const hit = hitTiming(step, track.id, bar, activeSection);
-                    sounds[track.id](offline, time + hit.offset, hit.velocity);
+                    playTrack(offline, track.id, time + hit.offset, hit.velocity);
                   }
                 });
               }
@@ -1766,7 +1996,7 @@
         document.addEventListener("keydown", event => {
           if (event.code === "Space" && !event.repeat && !["BUTTON", "INPUT"].includes(document.activeElement.tagName)) {
             event.preventDefault();
-            if (playing) setPlaying(false);
+            if (playing || startingPlayback) setPlaying(false);
             else setPlaying(true, "loop");
           }
         });
