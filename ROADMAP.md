@@ -14,7 +14,7 @@
 - [x] Effects for reverb, delay, compression, distortion, and EQ
 - [x] A master output limiter
 - [x] Custom audio sample uploads and per-track sample replacement
-- Keyboard and MIDI pad mapping
+- [x] Keyboard and MIDI pad mapping
 
 ## Editing and library
 

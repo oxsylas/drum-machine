@@ -22,5 +22,6 @@ A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patte
 12. Shape the master mix with reverb, delay, compression, distortion, three-band EQ, output gain, and a limiter. Effect settings are saved in this browser and are applied to live playback, recording, and WAV export.
 13. Adjust **Swing**, **Groove**, and **Humanize** to shift off-beat timing and add deterministic per-hit timing and velocity variation. Timing settings are saved and applied to live playback and WAV export.
 14. Use **Upload sample** beside any track to replace its synthesized sound with an audio file. Samples are saved in this browser, used for live playback and WAV export, and can be replaced or cleared with **Reset**.
+15. Play sounds live with the **Pad mapping** controls. The defaults are A, S, D, and F for Kick, Snare, Hi-hat, and Clap. Click a key button and press another key to remap it; enter a MIDI note number or double-click it to learn a connected pad. Enable MIDI from the status bar to connect a MIDI device.
 
 Your patterns, mixer, effects, and uploaded samples are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.

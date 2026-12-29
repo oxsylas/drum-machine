@@ -221,6 +221,53 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+      .pad-mapping {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .pad-map-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 56px 56px;
+        align-items: center;
+        gap: 7px;
+        min-height: 54px;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #171a18;
+      }
+      .pad-map-card.pad-active { border-color: var(--track-color); box-shadow: inset 0 0 0 1px var(--track-color); }
+      .pad-map-name { min-width: 0; }
+      .pad-map-name strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+      .pad-map-name span { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; }
+      .pad-key, .pad-midi {
+        min-height: 34px;
+        border: 1px solid #343a35;
+        border-radius: 7px;
+        background: #202521;
+        color: #dfe3da;
+        font-size: 10px;
+      }
+      .pad-key { cursor: pointer; }
+      .pad-key:hover, .pad-key.learning { border-color: var(--track-color); color: var(--track-color); }
+      .pad-midi { width: 100%; text-align: center; }
+      .pad-midi-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 16px;
+        padding: 9px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #171a18;
+        color: var(--muted);
+        font-size: 9px;
+      }
+      .pad-midi-status strong { color: #cbd0c5; font-weight: 600; }
+      #midi-enable { min-height: 28px; }
       .export-count {
         min-height: 36px;
         padding: 0 8px;
@@ -398,6 +445,7 @@
         .arrangement-controls .utility-button { flex: 1; }
         .timing-panel { grid-template-columns: 1fr; }
         .effects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pad-mapping { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .section-heading { margin-top: 30px; }
         .section-heading p { max-width: 140px; text-align: right; }
         .sequencer { padding: 12px; }
@@ -563,6 +611,16 @@
       </section>
 
       <div class="section-heading">
+        <h2>Pad mapping</h2>
+        <p>Play sounds with keys or MIDI pads</p>
+      </div>
+      <section class="pad-mapping" id="pad-mapping" aria-label="Keyboard and MIDI pad mapping"></section>
+      <div class="pad-midi-status">
+        <span><strong>MIDI</strong> <span id="midi-status">Not connected</span></span>
+        <button type="button" class="secondary-button" id="midi-enable">Enable MIDI</button>
+      </div>
+
+      <div class="section-heading">
         <h2>Step sequencer <span id="step-count-label" style="color:var(--muted);font-weight:400">/ 16 steps</span></h2>
         <p>Tap a step to add or remove a hit</p>
       </div>
@@ -584,10 +642,10 @@
     <script>
       (() => {
         const tracks = [
-          { id: "kick", name: "Kick", kind: "Bass drum", icon: "K", color: "#d3f36b", pattern: [0, 4, 8, 12], volume: 80, muted: false, solo: false, pan: 0 },
-          { id: "snare", name: "Snare", kind: "Acoustic", icon: "S", color: "#f39b67", pattern: [4, 12], volume: 80, muted: false, solo: false, pan: 0 },
-          { id: "hat", name: "Hi-hat", kind: "Closed", icon: "H", color: "#76c9ca", pattern: [0, 2, 4, 6, 8, 10, 12, 14], volume: 80, muted: false, solo: false, pan: 0 },
-          { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [], volume: 80, muted: false, solo: false, pan: 0 }
+          { id: "kick", name: "Kick", kind: "Bass drum", icon: "K", color: "#d3f36b", pattern: [0, 4, 8, 12], volume: 80, muted: false, solo: false, pan: 0, keyboard: "KeyA", midi: 36 },
+          { id: "snare", name: "Snare", kind: "Acoustic", icon: "S", color: "#f39b67", pattern: [4, 12], volume: 80, muted: false, solo: false, pan: 0, keyboard: "KeyS", midi: 38 },
+          { id: "hat", name: "Hi-hat", kind: "Closed", icon: "H", color: "#76c9ca", pattern: [0, 2, 4, 6, 8, 10, 12, 14], volume: 80, muted: false, solo: false, pan: 0, keyboard: "KeyD", midi: 42 },
+          { id: "clap", name: "Clap", kind: "Layer", icon: "C", color: "#bd9af6", pattern: [], volume: 80, muted: false, solo: false, pan: 0, keyboard: "KeyF", midi: 39 }
         ];
         const stepCounts = [8, 16, 32];
         const timeSignatures = {
@@ -640,6 +698,9 @@
         let persistenceAvailable = true;
         let initialSaveStatus = "";
         let masterGain;
+        let midiAccess;
+        let capturingPadKey = null;
+        let capturingPadMidi = null;
         const customSamples = new Map();
         const decodedSamples = new Map();
         let sampleBuffers = new WeakMap();
@@ -707,6 +768,21 @@
                 track.muted = settings.muted;
                 track.solo = settings.solo;
                 track.pan = settings.pan;
+              });
+            }
+            if (state.mappings !== undefined) {
+              if (!state.mappings || typeof state.mappings !== "object" || Array.isArray(state.mappings)) {
+                throw new Error("Invalid saved mappings");
+              }
+              tracks.forEach(track => {
+                const mapping = state.mappings[track.id];
+                if (mapping === undefined) return;
+                if (!mapping || typeof mapping.keyboard !== "string" || mapping.keyboard.length > 32 ||
+                    !Number.isInteger(mapping.midi) || mapping.midi < 0 || mapping.midi > 127) {
+                  throw new Error("Invalid saved mapping");
+                }
+                track.keyboard = mapping.keyboard;
+                track.midi = mapping.midi;
               });
             }
             if (state.effects !== undefined) {
@@ -831,6 +907,9 @@
               timing: { ...timingState },
               mixer: Object.fromEntries(tracks.map(({ id, volume, muted, solo, pan }) =>
                 [id, { volume, muted, solo, pan }]
+              )),
+              mappings: Object.fromEntries(tracks.map(({ id, keyboard, midi }) =>
+                [id, { keyboard, midi }]
               )),
               effects: { ...effectState }
             }));
@@ -1232,6 +1311,170 @@
           return `${pan < 0 ? "L" : "R"} ${Math.abs(pan)}`;
         }
         renderSequencer();
+        function keyboardLabel(code) {
+          if (!code) return "—";
+          if (code.startsWith("Key")) return code.slice(3);
+          if (code.startsWith("Digit")) return code.slice(5);
+          if (code === "Space") return "Space";
+          return code.replace(/^Numpad/, "Num ");
+        }
+
+        function flashPad(trackId) {
+          document.querySelectorAll(`.pad-map-card[data-pad-track="${trackId}"]`).forEach(card => {
+            card.classList.add("pad-active");
+            window.setTimeout(() => card.classList.remove("pad-active"), 100);
+          });
+        }
+
+        function triggerPad(trackId, velocity = 1) {
+          const track = tracks.find(item => item.id === trackId);
+          if (!track) return;
+          playTrack(getAudio(), trackId, getAudio().currentTime, velocity);
+          flashPad(trackId);
+        }
+
+        function renderPadMapping() {
+          const padMapping = document.querySelector("#pad-mapping");
+          padMapping.replaceChildren();
+          tracks.forEach(track => {
+            const card = document.createElement("div");
+            card.className = "pad-map-card";
+            card.dataset.padTrack = track.id;
+            card.style.setProperty("--track-color", track.color);
+
+            const name = document.createElement("div");
+            name.className = "pad-map-name";
+            name.innerHTML = `<strong>${track.name}</strong><span>KEY / MIDI</span>`;
+
+            const keyButton = document.createElement("button");
+            keyButton.type = "button";
+            keyButton.className = "pad-key";
+            keyButton.dataset.padKey = track.id;
+            keyButton.textContent = keyboardLabel(track.keyboard);
+            keyButton.title = `Change ${track.name} keyboard mapping`;
+            keyButton.setAttribute("aria-label", `${track.name} keyboard mapping: ${keyboardLabel(track.keyboard)}. Click to change.`);
+
+            const midiInput = document.createElement("input");
+            midiInput.type = "number";
+            midiInput.className = "pad-midi";
+            midiInput.min = "0";
+            midiInput.max = "127";
+            midiInput.value = String(track.midi);
+            midiInput.dataset.padMidi = track.id;
+            midiInput.setAttribute("aria-label", `${track.name} MIDI note number`);
+            midiInput.title = `Enter a MIDI note, or double-click to learn`;
+
+            card.append(name, keyButton, midiInput);
+            padMapping.append(card);
+          });
+        }
+        renderPadMapping();
+
+        function updateMidiStatus() {
+          if (!midiAccess) {
+            document.querySelector("#midi-status").textContent = "Not connected";
+            return;
+          }
+          const inputs = [...midiAccess.inputs.values()].filter(input => input.state !== "disconnected");
+          document.querySelector("#midi-status").textContent = inputs.length
+            ? `${inputs.length} input${inputs.length === 1 ? "" : "s"} connected`
+            : "Connected, no input";
+        }
+
+        function bindMidiInputs() {
+          if (!midiAccess) return;
+          for (const input of midiAccess.inputs.values()) {
+            input.onmidimessage = event => {
+              const [status, note, velocity = 0] = event.data;
+              const command = status & 0xf0;
+              if (capturingPadMidi) {
+                if (command === 0x90 && velocity > 0) {
+                  const track = tracks.find(item => item.id === capturingPadMidi);
+                  track.midi = note;
+                  const inputElement = document.querySelector(`input[data-pad-midi="${track.id}"]`);
+                  inputElement.value = String(note);
+                  capturingPadMidi = null;
+                  document.querySelector("#midi-status").textContent = `Mapped ${track.name} to note ${note}`;
+                  saveState();
+                }
+                return;
+              }
+              if (command === 0x90 && velocity > 0) {
+                const track = tracks.find(item => item.midi === note);
+                if (track) triggerPad(track.id, velocity / 127);
+              }
+            };
+          }
+          updateMidiStatus();
+        }
+
+        async function enableMidi() {
+          const button = document.querySelector("#midi-enable");
+          if (!navigator.requestMIDIAccess) {
+            document.querySelector("#midi-status").textContent = "Web MIDI is not supported";
+            button.disabled = true;
+            return;
+          }
+          button.disabled = true;
+          document.querySelector("#midi-status").textContent = "Requesting access...";
+          try {
+            midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+            midiAccess.onstatechange = () => {
+              bindMidiInputs();
+              updateMidiStatus();
+            };
+            bindMidiInputs();
+            button.textContent = "MIDI enabled";
+          } catch {
+            document.querySelector("#midi-status").textContent = "MIDI access denied";
+            button.disabled = false;
+          }
+        }
+        document.querySelector("#midi-enable").addEventListener("click", enableMidi);
+        document.querySelector("#pad-mapping").addEventListener("click", event => {
+          const keyButton = event.target.closest("button[data-pad-key]");
+          if (!keyButton) return;
+          capturingPadKey = keyButton.dataset.padKey;
+          document.querySelectorAll(".pad-key.learning").forEach(button => button.classList.remove("learning"));
+          keyButton.classList.add("learning");
+          keyButton.textContent = "Press key";
+          keyButton.setAttribute("aria-label", `Press a keyboard key to map ${tracks.find(track => track.id === capturingPadKey).name}`);
+        });
+        document.querySelector("#pad-mapping").addEventListener("change", event => {
+          const midiInput = event.target.closest("input[data-pad-midi]");
+          if (!midiInput) return;
+          const track = tracks.find(item => item.id === midiInput.dataset.padMidi);
+          const note = Number(midiInput.value);
+          if (!Number.isInteger(note) || note < 0 || note > 127) {
+            midiInput.value = String(track.midi);
+            return;
+          }
+          track.midi = note;
+          saveState();
+        });
+        document.querySelector("#pad-mapping").addEventListener("dblclick", event => {
+          const midiInput = event.target.closest("input[data-pad-midi]");
+          if (!midiInput) return;
+          if (!midiAccess) {
+            document.querySelector("#midi-status").textContent = "Enable MIDI before learning a pad";
+            return;
+          }
+          capturingPadMidi = midiInput.dataset.padMidi;
+          const track = tracks.find(item => item.id === capturingPadMidi);
+          document.querySelector("#midi-status").textContent = `Press a MIDI pad for ${track.name}`;
+        });
+        document.querySelector("#pad-mapping").addEventListener("contextmenu", event => {
+          const keyButton = event.target.closest("button[data-pad-key]");
+          if (!keyButton) return;
+          event.preventDefault();
+          if (!midiAccess) {
+            document.querySelector("#midi-status").textContent = "Enable MIDI before learning a pad";
+            return;
+          }
+          capturingPadMidi = keyButton.dataset.padKey;
+          document.querySelector("#midi-status").textContent = `Press a MIDI pad for ${tracks.find(track => track.id === capturingPadMidi).name}`;
+        });
+
         updatePresetSelection();
         renderClipTabs();
         renderArrangement();
@@ -1994,10 +2237,43 @@
         });
 
         document.addEventListener("keydown", event => {
-          if (event.code === "Space" && !event.repeat && !["BUTTON", "INPUT"].includes(document.activeElement.tagName)) {
+          if (capturingPadKey) {
+            event.preventDefault();
+            if (event.code !== "Escape" && event.code !== "Space") {
+              const track = tracks.find(item => item.id === capturingPadKey);
+              track.keyboard = event.code;
+              renderPadMapping();
+              saveState();
+            } else {
+              renderPadMapping();
+              if (event.code === "Space") {
+                document.querySelector("#midi-status").textContent = "Space is reserved for playback";
+              }
+            }
+            capturingPadKey = null;
+            return;
+          }
+
+          const target = event.target instanceof Element ? event.target : document.activeElement;
+          const isControl = target && (
+            target.matches("button, input, textarea, select") ||
+            target.isContentEditable
+          );
+          if (isControl) return;
+
+          if (event.code === "Space" && !event.repeat) {
             event.preventDefault();
             if (playing || startingPlayback) setPlaying(false);
             else setPlaying(true, "loop");
+            return;
+          }
+
+          if (!event.repeat) {
+            const track = tracks.find(item => item.keyboard === event.code);
+            if (track) {
+              event.preventDefault();
+              triggerPad(track.id);
+            }
           }
         });
       })();
