@@ -2,9 +2,20 @@
 
 A simple, browser-based drum machine with configurable 8-, 16-, or 32-step patterns and 4/4, 3/4, or 6/8 time signatures. It creates its sounds in the browser with the Web Audio API, so there are no audio files or dependencies to install.
 
+## Project structure
+
+- `index.html` contains the page markup.
+- `assets/app.css` contains the application styles.
+- `assets/app.js` coordinates the application and UI.
+- `assets/js/config.js` defines instruments, presets, and effect defaults.
+- `assets/js/audio-engine.js` owns Web Audio playback and effects.
+- `assets/js/sample-library.js` handles uploaded sample storage and decoding.
+
+The app uses native JavaScript modules and browser APIs; no build step or package installation is required. Serve the folder locally because browsers restrict module loading from `file://` URLs.
+
 ## Use it
 
-1. Open [`index.html`](index.html) in a modern browser, or serve this folder locally:
+1. Serve this folder locally:
    ```sh
    python3 -m http.server 8000
    ```
