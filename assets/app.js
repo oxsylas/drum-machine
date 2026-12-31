@@ -42,6 +42,9 @@ import { createSampleLibrary } from "./js/sample-library.js";
   let visualTimers = [];
   let persistenceAvailable = true;
   let initialSaveStatus = "";
+  const undoStack = [];
+  const redoStack = [];
+  const historyLimit = 100;
   let midiAccess;
   let capturingPadKey = null;
   let capturingPadMidi = null;
@@ -248,6 +251,82 @@ import { createSampleLibrary } from "./js/sample-library.js";
 
   function scaledPresetSteps(steps) {
     return [...new Set(steps.map(step => Math.min(stepCount - 1, Math.round(step * stepCount / 16))))];
+  }
+
+  function capturePatternHistory() {
+    return {
+      stepCount,
+      timeSignature,
+      activeSection,
+      patterns: Object.fromEntries(clips.map(clip => [
+        clip.id,
+        Object.fromEntries(tracks.map(track => [track.id, [...clip.patterns[track.id]]]))
+      ]))
+    };
+  }
+
+  function patternsEqual(first, second) {
+    return JSON.stringify(first) === JSON.stringify(second);
+  }
+
+  function updateHistoryButtons() {
+    document.querySelector("#undo").disabled = undoStack.length === 0;
+    document.querySelector("#redo").disabled = redoStack.length === 0;
+  }
+
+  function pushPatternHistory(previousState) {
+    const currentState = capturePatternHistory();
+    if (patternsEqual(previousState, currentState)) {
+      updateHistoryButtons();
+      return;
+    }
+    undoStack.push(previousState);
+    if (undoStack.length > historyLimit) undoStack.shift();
+    redoStack.length = 0;
+    updateHistoryButtons();
+  }
+
+  function renderPatternHistoryState(state) {
+    stepCount = state.stepCount;
+    timeSignature = state.timeSignature;
+    activeSection = state.activeSection;
+    clips.forEach(clip => {
+      tracks.forEach(track => {
+        clip.patterns[track.id] = [...state.patterns[clip.id][track.id]];
+      });
+    });
+
+    document.querySelector("#step-count").value = String(stepCount);
+    document.querySelector("#time-signature").value = timeSignature;
+    const sectionTempo = clips.find(clip => clip.id === activeSection).bpm;
+    tempo.value = String(sectionTempo);
+    document.querySelector("#tempo-value").textContent = tempo.value;
+    document.querySelector("#tempo-scope").textContent = `Section ${activeSection}`;
+    tempo.setAttribute("aria-label", `Tempo for section ${activeSection}, beats per minute`);
+    tracks.forEach(track => {
+      track.pattern = [...clips.find(clip => clip.id === activeSection).patterns[track.id]];
+    });
+    renderSequencer();
+    renderClipTabs();
+    updatePresetSelection();
+  }
+
+  function undoPatternEdit() {
+    if (!undoStack.length) return;
+    const previousState = undoStack.pop();
+    redoStack.push(capturePatternHistory());
+    renderPatternHistoryState(previousState);
+    saveState();
+    updateHistoryButtons();
+  }
+
+  function redoPatternEdit() {
+    if (!redoStack.length) return;
+    const nextState = redoStack.pop();
+    undoStack.push(capturePatternHistory());
+    renderPatternHistoryState(nextState);
+    saveState();
+    updateHistoryButtons();
   }
 
   function switchSection(sectionId, persist = true) {
@@ -477,10 +556,12 @@ import { createSampleLibrary } from "./js/sample-library.js";
         button.setAttribute("aria-label", `${track.name}, step ${i + 1}`);
         button.setAttribute("aria-pressed", String(track.pattern.includes(i)));
         button.addEventListener("click", () => {
+          const previousState = capturePatternHistory();
           const isActive = button.classList.toggle("active");
           button.setAttribute("aria-pressed", String(isActive));
           syncTrackPatternsFromGrid();
           updatePresetSelection();
+          pushPatternHistory(previousState);
           saveState();
         });
         steps.append(button);
@@ -889,15 +970,18 @@ import { createSampleLibrary } from "./js/sample-library.js";
     saveState();
   });
   document.querySelector("#clear").addEventListener("click", () => {
+    const previousState = capturePatternHistory();
     document.querySelectorAll(".step.active").forEach(button => {
       button.classList.remove("active");
       button.setAttribute("aria-pressed", "false");
     });
     syncTrackPatternsFromGrid();
     updatePresetSelection();
+    pushPatternHistory(previousState);
     saveState();
   });
   document.querySelector("#step-count").addEventListener("change", event => {
+    const previousState = capturePatternHistory();
     syncTrackPatternsFromGrid();
     const previousStepCount = stepCount;
     stepCount = Number(event.currentTarget.value);
@@ -913,6 +997,7 @@ import { createSampleLibrary } from "./js/sample-library.js";
     });
     renderSequencer();
     updatePresetSelection();
+    pushPatternHistory(previousState);
     saveState();
   });
   document.querySelector("#time-signature").addEventListener("change", event => {
@@ -923,6 +1008,7 @@ import { createSampleLibrary } from "./js/sample-library.js";
   patternSelect.addEventListener("change", () => {
     const pattern = presets[patternSelect.value];
     if (!pattern) return;
+    const previousState = capturePatternHistory();
     tracks.forEach(track => {
       track.pattern = scaledPresetSteps(pattern[track.id]);
       document.querySelectorAll(`.step[data-track="${track.id}"]`).forEach(button => {
@@ -932,9 +1018,11 @@ import { createSampleLibrary } from "./js/sample-library.js";
       });
     });
     syncTrackPatternsFromGrid();
+    pushPatternHistory(previousState);
     saveState();
   });
   document.querySelector("#randomize").addEventListener("click", () => {
+    const previousState = capturePatternHistory();
     tracks.forEach(track => {
       track.pattern = Array.from({ length: stepCount }, (_, step) => step)
         .filter(step => {
@@ -955,8 +1043,12 @@ import { createSampleLibrary } from "./js/sample-library.js";
     });
     updatePresetSelection();
     syncTrackPatternsFromGrid();
+    pushPatternHistory(previousState);
     saveState();
   });
+  document.querySelector("#undo").addEventListener("click", undoPatternEdit);
+  document.querySelector("#redo").addEventListener("click", redoPatternEdit);
+  updateHistoryButtons();
   tempo.addEventListener("input", () => {
     clips.find(clip => clip.id === activeSection).bpm = Number(tempo.value);
     document.querySelector("#tempo-value").textContent = tempo.value;
@@ -1136,6 +1228,21 @@ import { createSampleLibrary } from "./js/sample-library.js";
   });
 
   document.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redoPatternEdit();
+        else undoPatternEdit();
+        return;
+      }
+      if (key === "y") {
+        event.preventDefault();
+        redoPatternEdit();
+        return;
+      }
+    }
+
     if (capturingPadKey) {
       event.preventDefault();
       if (event.code !== "Escape" && event.code !== "Space") {

@@ -114,6 +114,8 @@ input[type="range"] {
   transition: border-color .15s, color .15s;
 }
 .utility-button:hover { border-color: #747d70; color: white; }
+.utility-button:disabled { opacity: .38; cursor: default; }
+.utility-button:disabled:hover { border-color: #343a35; color: #c1c5bd; }
 .mix-toggle {
   min-height: 25px;
   padding: 0 9px;

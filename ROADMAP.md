@@ -18,7 +18,7 @@
 
 ## Editing and library
 
-- Undo and redo for pattern edits, presets, and randomization
+- [x] Undo and redo for pattern edits, presets, and randomization
 - Saving and organizing custom patterns
 - Favoriting frequently used patterns
 - Import and export of patterns as JSON
