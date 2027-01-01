@@ -94,6 +94,33 @@
         </div>
       </section>
 
+      <section class="pattern-library" aria-labelledby="pattern-library-title">
+        <div class="library-heading">
+          <div>
+            <h2 id="pattern-library-title">Custom patterns</h2>
+            <p>Save beats to your browser and keep them organized by collection.</p>
+          </div>
+          <label class="library-filter">
+            <span class="visually-hidden">Filter by collection</span>
+            <select class="pattern-select" id="pattern-library-filter" aria-label="Filter patterns by collection">
+              <option value="">All collections</option>
+            </select>
+          </label>
+        </div>
+        <form class="pattern-save-form" id="pattern-save-form">
+          <label>
+            <span class="visually-hidden">Pattern name</span>
+            <input class="library-input" id="pattern-name" type="text" maxlength="60" placeholder="Pattern name" required>
+          </label>
+          <label>
+            <span class="visually-hidden">Collection name</span>
+            <input class="library-input" id="pattern-collection" type="text" maxlength="40" placeholder="Collection (e.g. Lo-fi)" value="My patterns">
+          </label>
+          <button class="utility-button" type="submit">Save current pattern</button>
+        </form>
+        <ul class="pattern-library-list" id="pattern-library-list" aria-label="Saved custom patterns"></ul>
+      </section>
+
       <section class="arrangement" aria-label="Arrangement">
         <div class="arrangement-heading">
           <div><strong>Arrangement</strong> <span id="arrangement-summary">1 section</span></div>

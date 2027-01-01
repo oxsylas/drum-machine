@@ -19,7 +19,7 @@
 ## Editing and library
 
 - [x] Undo and redo for pattern edits, presets, and randomization
-- Saving and organizing custom patterns
+- [x] Saving and organizing custom patterns
 - Favoriting frequently used patterns
 - Import and export of patterns as JSON
 - Pattern sharing through links or QR codes

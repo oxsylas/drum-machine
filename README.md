@@ -36,5 +36,6 @@ The app uses native JavaScript modules and browser APIs; no build step or packag
 15. Play sounds live with the **Pad mapping** controls. The defaults are A, S, D, and F for Kick, Snare, Hi-hat, and Clap. Click a key button and press another key to remap it; enter a MIDI note number or double-click it to learn a connected pad. Enable MIDI from the status bar to connect a MIDI device.
 
 16. Use **Undo** and **Redo**, or press **Ctrl/Cmd+Z** and **Ctrl/Cmd+Shift+Z** (**Ctrl+Y** also redoes), to step through pattern edits, preset changes, clear actions, randomization, and step-count changes.
+17. Enter a name and collection under **Custom patterns** to save the selected section. Load saved patterns later, rename them or move them between collections by editing their fields, filter by collection, or delete patterns you no longer need.
 
-Your patterns, mixer, effects, and uploaded samples are saved automatically in this browser. You can also press **Space** to start or stop playback when focus is not in a button or input.
+Your sections, custom pattern library, mixer, effects, and uploaded samples are saved in this browser. Custom patterns are stored locally and are not uploaded. You can also press **Space** to start or stop playback when focus is not in a button or input.

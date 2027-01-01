@@ -17,12 +17,14 @@ import { createSampleLibrary } from "./js/sample-library.js";
   let timeSignature = "4/4";
   const timingState = { swing: 0, groove: 0, humanize: 0 };
   let clips = createInitialClips();
+  let customPatterns = [];
   let activeSection = "A";
   let arrangement = ["A"];
   let loopArrangement = false;
   let arrangementIndex = 0;
   let playMode = "loop";
   const storageKey = "pulse-drum-machine-pattern-v1";
+  const customPatternsStorageKey = "pulse-drum-machine-custom-patterns-v1";
   const barQuarterBeats = () => timeSignatures[timeSignature].numerator * 4 / timeSignatures[timeSignature].denominator;
   const stepSeconds = () => 60 / Number(tempo.value) * barQuarterBeats() / stepCount;
   const stepMs = () => stepSeconds() * 1000;
@@ -62,6 +64,45 @@ import { createSampleLibrary } from "./js/sample-library.js";
     effectState,
     getCustomSampleBuffer: (...args) => sampleLibrary.getCustomSampleBuffer(...args)
   });
+
+  try {
+    const savedPatterns = localStorage.getItem(customPatternsStorageKey);
+    if (savedPatterns) {
+      const parsedPatterns = JSON.parse(savedPatterns);
+      if (!Array.isArray(parsedPatterns) || parsedPatterns.length > 100) {
+        throw new Error("Invalid saved custom patterns");
+      }
+      customPatterns = parsedPatterns.map(pattern => {
+        if (!pattern || typeof pattern.id !== "string" || typeof pattern.name !== "string" ||
+            !pattern.name.trim() || pattern.name.length > 60 ||
+            typeof pattern.collection !== "string" || pattern.collection.length > 40 ||
+            !stepCounts.includes(pattern.stepCount) || !Object.hasOwn(timeSignatures, pattern.timeSignature) ||
+            !Number.isInteger(pattern.bpm) || pattern.bpm < 60 || pattern.bpm > 180) {
+          throw new Error("Invalid saved custom pattern");
+        }
+        tracks.forEach(track => {
+          const steps = pattern.patterns?.[track.id];
+          if (!Array.isArray(steps) || steps.some(step =>
+            !Number.isInteger(step) || step < 0 || step >= pattern.stepCount
+          )) {
+            throw new Error("Invalid saved custom pattern track");
+          }
+        });
+        return {
+          id: pattern.id,
+          name: pattern.name,
+          collection: pattern.collection.trim() || "Uncategorized",
+          stepCount: pattern.stepCount,
+          timeSignature: pattern.timeSignature,
+          bpm: pattern.bpm,
+          patterns: Object.fromEntries(tracks.map(track => [track.id, [...new Set(pattern.patterns[track.id])]]))
+        };
+      });
+    }
+  } catch {
+    customPatterns = [];
+    initialSaveStatus = "Saved patterns unavailable";
+  }
 
   try {
     const saved = localStorage.getItem(storageKey);
@@ -236,6 +277,118 @@ import { createSampleLibrary } from "./js/sample-library.js";
       persistenceAvailable = false;
       saveStatus.textContent = "Could not save in this browser";
     }
+  }
+
+  function saveCustomPatterns() {
+    try {
+      localStorage.setItem(customPatternsStorageKey, JSON.stringify(customPatterns));
+      renderCustomPatterns();
+      saveStatus.textContent = "Custom patterns saved";
+    } catch {
+      saveStatus.textContent = "Could not save custom patterns in this browser";
+    }
+  }
+
+  function renderCustomPatterns() {
+    const filter = document.querySelector("#pattern-library-filter");
+    const list = document.querySelector("#pattern-library-list");
+    const selectedCollection = filter.value;
+    const collections = [...new Set(customPatterns.map(pattern => pattern.collection))]
+      .sort((first, second) => first.localeCompare(second));
+    filter.replaceChildren(new Option("All collections", ""));
+    collections.forEach(collection => filter.append(new Option(collection, collection)));
+    filter.value = collections.includes(selectedCollection) ? selectedCollection : "";
+    list.replaceChildren();
+
+    customPatterns
+      .filter(pattern => !filter.value || pattern.collection === filter.value)
+      .forEach(pattern => {
+        const item = document.createElement("li");
+        item.className = "pattern-library-item";
+        const details = document.createElement("div");
+        details.className = "pattern-library-details";
+        const name = document.createElement("input");
+        name.className = "library-input library-pattern-name";
+        name.type = "text";
+        name.maxLength = 60;
+        name.value = pattern.name;
+        name.setAttribute("aria-label", `Rename ${pattern.name}`);
+        name.addEventListener("change", () => {
+          const value = name.value.trim();
+          if (!value) {
+            name.value = pattern.name;
+            return;
+          }
+          pattern.name = value;
+          saveCustomPatterns();
+        });
+        const collection = document.createElement("input");
+        collection.className = "library-input library-pattern-collection";
+        collection.type = "text";
+        collection.maxLength = 40;
+        collection.value = pattern.collection;
+        collection.setAttribute("aria-label", `Collection for ${pattern.name}`);
+        collection.addEventListener("change", () => {
+          pattern.collection = collection.value.trim() || "Uncategorized";
+          saveCustomPatterns();
+        });
+        const metadata = document.createElement("span");
+        metadata.className = "pattern-library-meta";
+        metadata.textContent = `${pattern.stepCount} steps · ${pattern.timeSignature} · ${pattern.bpm} BPM`;
+        details.append(name, collection, metadata);
+
+        const actions = document.createElement("div");
+        actions.className = "pattern-library-actions";
+        const load = document.createElement("button");
+        load.type = "button";
+        load.className = "utility-button";
+        load.textContent = "Load";
+        load.addEventListener("click", () => loadCustomPattern(pattern));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "utility-button";
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", `Delete ${pattern.name}`);
+        remove.addEventListener("click", () => {
+          customPatterns = customPatterns.filter(item => item.id !== pattern.id);
+          saveCustomPatterns();
+        });
+        actions.append(load, remove);
+        item.append(details, actions);
+        list.append(item);
+      });
+
+    if (!list.children.length) {
+      const empty = document.createElement("li");
+      empty.className = "pattern-library-empty";
+      empty.textContent = filter.value
+        ? "No patterns in this collection."
+        : "No saved patterns yet. Save your current beat to start a collection.";
+      list.append(empty);
+    }
+  }
+
+  function loadCustomPattern(pattern) {
+    const previousState = capturePatternHistory();
+    stepCount = pattern.stepCount;
+    timeSignature = pattern.timeSignature;
+    document.querySelector("#step-count").value = String(stepCount);
+    document.querySelector("#time-signature").value = timeSignature;
+    const clip = clips.find(item => item.id === activeSection);
+    clip.bpm = pattern.bpm;
+    clip.patterns = Object.fromEntries(tracks.map(track => [track.id, [...pattern.patterns[track.id]]]));
+    tracks.forEach(track => {
+      track.pattern = [...clip.patterns[track.id]];
+    });
+    tempo.value = String(clip.bpm);
+    document.querySelector("#tempo-value").textContent = tempo.value;
+    renderSequencer();
+    sampleLibrary.renderSampleControls();
+    renderClipTabs();
+    updatePresetSelection();
+    pushPatternHistory(previousState);
+    saveState();
+    saveStatus.textContent = `Loaded “${pattern.name}”`;
   }
 
   function updatePresetSelection() {
@@ -744,6 +897,34 @@ import { createSampleLibrary } from "./js/sample-library.js";
   updatePresetSelection();
   renderClipTabs();
   renderArrangement();
+  renderCustomPatterns();
+  document.querySelector("#pattern-library-filter").addEventListener("change", renderCustomPatterns);
+  document.querySelector("#pattern-save-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const nameInput = document.querySelector("#pattern-name");
+    const collectionInput = document.querySelector("#pattern-collection");
+    const name = nameInput.value.trim();
+    if (!name) {
+      nameInput.focus();
+      return;
+    }
+    if (customPatterns.length >= 100) {
+      saveStatus.textContent = "Custom pattern limit reached (100)";
+      return;
+    }
+    syncTrackPatternsFromGrid();
+    customPatterns.unshift({
+      id: crypto.randomUUID(),
+      name,
+      collection: collectionInput.value.trim() || "Uncategorized",
+      stepCount,
+      timeSignature,
+      bpm: Number(tempo.value),
+      patterns: Object.fromEntries(tracks.map(track => [track.id, [...track.pattern]]))
+    });
+    saveCustomPatterns();
+    nameInput.value = "";
+  });
   sampleLibrary.renderSampleControls();
   tracksEl.addEventListener("click", event => {
     const picker = event.target.closest("button[data-sample-picker]");
